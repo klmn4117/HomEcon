@@ -228,6 +228,13 @@ h2 {
 .receipt-upload {
   position: relative;
 }
+/* Pin the hidden native controls inside the trigger instead of after it. */
+.receipt-upload input[type='file'].visually-hidden {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  padding: 0;
+  border: 0;
+}
 .receipt-upload-options {
   position: absolute;
   z-index: 5;
