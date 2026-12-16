@@ -1,0 +1,12 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$HOMECON_PUBLIC_HOST}:{$HOMECON_HTTPS_PORT:443} {
+	bind {$HOMECON_PROXY_BIND:127.0.0.1}
+	tls "{$HOMECON_CERT_FILE}" "{$HOMECON_KEY_FILE}"
+	reverse_proxy {$HOMECON_PROXY_UPSTREAM:127.0.0.1}:{$HOMECON_PORT:8000}
+}

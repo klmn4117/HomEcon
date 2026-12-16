@@ -1,0 +1,642 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { api, getToken, setToken } from './api.js';
+import { currentMonth, yen } from './utils.js';
+import Review from './Review.jsx';
+import Settlement from './Settlement.jsx';
+import AdminSettings from './AdminSettings.jsx';
+import PasswordSettings from './PasswordSettings.jsx';
+import './settlement.css';
+
+function Mark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <path d="M5 6h14v14H5zM8 3v6m8-6v6M8 13h3m2 0h3m-8 4h3" />
+      </svg>
+    </span>
+  );
+}
+function ErrorBox({ children }) {
+  return (
+    children && (
+      <div className="notice error" role="alert">
+        {children}
+      </div>
+    )
+  );
+}
+
+function Login({ onLogin, notice }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    const form = new FormData(event.currentTarget);
+    try {
+      const result = await api('/auth/login', { method: 'POST', body: Object.fromEntries(form) });
+      setToken(result.access_token);
+      onLogin(await api('/auth/me'));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="brand">
+          <Mark />
+          <span>暮らしの家計簿</span>
+        </div>
+        <p className="eyebrow">日々の買い物を、家族の記録に。</p>
+        <h1>おかえりなさい。</h1>
+        <p className="muted">レシートの確認と、今月の支出をここから。</p>
+        {notice && (
+          <div className="notice success" role="status">
+            {notice}
+          </div>
+        )}
+        <form onSubmit={submit}>
+          <label>
+            ユーザー名
+            <input name="username" autoComplete="username" required autoFocus />
+          </label>
+          <label>
+            パスワード
+            <input name="password" type="password" autoComplete="current-password" required />
+          </label>
+          <ErrorBox>{error}</ErrorBox>
+          <button className="primary wide" disabled={busy}>
+            {busy ? 'ログイン中…' : 'ログイン'}
+          </button>
+        </form>
+        <p className="small muted">この家庭の管理者が登録したアカウントで利用できます。</p>
+      </section>
+    </main>
+  );
+}
+
+function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ loading: true });
+    api(`/reports/monthly?month=${month}`, { signal: controller.signal })
+      .then((data) => setState({ data }))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setState({ error: err.message });
+      });
+    return () => controller.abort();
+  }, [month, refresh]);
+  if (state.loading)
+    return (
+      <p className="loading" role="status">
+        集計を読み込んでいます…
+      </p>
+    );
+  if (state.error) return <ErrorBox>{state.error}</ErrorBox>;
+  const report = state.data;
+  const max = Math.max(1, ...report.categories.map((row) => row.amount_jpy));
+  return (
+    <>
+      <section className="overview-grid">
+        <div className="total-card">
+          <span className="eyebrow">この月の共同支出</span>
+          <div className="total-amount">{yen(report.total_jpy)}</div>
+          <div className="total-meta">
+            <span>確定済み {report.receipt_count} 件</span>
+            <span>{report.wallet_mode === 'single' ? '共通財布' : '別財布'}</span>
+          </div>
+        </div>
+        <div className="comparison-card panel">
+          <span className="eyebrow">前月との比較</span>
+          <strong>
+            {report.difference_jpy === null
+              ? '—'
+              : `${report.difference_jpy > 0 ? '+' : ''}${yen(report.difference_jpy)}`}
+          </strong>
+          <p className="muted">
+            {report.previous_month
+              ? `${report.previous_month}の支出 ${yen(report.previous_total_jpy)}`
+              : '比較できる前月はありません'}
+          </p>
+          <span className="small muted">下書きは集計に含みません。</span>
+        </div>
+      </section>
+      {report.wallet_mode === 'multiple' && (
+        <Settlement key={month} month={month} user={user} onBusyChange={onBusyChange} />
+      )}
+      <section className="panel category-panel">
+        <div className="section-heading">
+          <div>
+            <h2>カテゴリ別の支出</h2>
+            <p className="muted small">カテゴリを選ぶと、その月のレシートを確認できます。</p>
+          </div>
+          <span className="pill">{month.replace('-', '年 ')}月</span>
+        </div>
+        {report.categories.length === 0 ? (
+          <div className="empty">
+            <strong>この月の記録は、まだありません。</strong>
+            <p>レシートを確認して確定すると、ここに集計されます。</p>
+          </div>
+        ) : (
+          <div className="category-list">
+            {report.categories.map((row, index) => (
+              <button
+                className="category-row"
+                key={row.category_id}
+                onClick={() => onDrilldown(row)}
+              >
+                <span className={`category-dot color-${index % 4}`} aria-hidden="true" />
+                <span className="category-name">
+                  {row.name}
+                  {!row.is_active && <span className="small muted">（無効）</span>}
+                </span>
+                <span className="bar-track">
+                  <span style={{ width: `${(row.amount_jpy / max) * 100}%` }} />
+                </span>
+                <strong>{yen(row.amount_jpy)}</strong>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="adjustment-row">
+          <span>値引き・税などの調整</span>
+          <strong>{yen(report.adjustment_jpy)}</strong>
+        </div>
+        <p className="small muted">調整額はカテゴリに配分せず、別に表示しています。</p>
+      </section>
+      {report.wallet_mode === 'multiple' && (
+        <section className="panel">
+          <h2>支払者別の実績</h2>
+          {report.payments.length ? (
+            report.payments.map((row) => (
+              <div className="adjustment-row" key={row.user_id}>
+                <span>{row.display_name}</span>
+                <strong>{yen(row.amount_jpy)}</strong>
+              </div>
+            ))
+          ) : (
+            <p className="muted">支払記録はありません。</p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function History({ filter, onOpen, refresh }) {
+  const [status, setStatus] = useState(filter ? 'confirmed' : '');
+  const [offset, setOffset] = useState(0);
+  const [state, setState] = useState({ loading: true });
+  useEffect(() => {
+    setStatus(filter ? 'confirmed' : '');
+    setOffset(0);
+  }, [filter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ limit: '20', offset: String(offset) });
+    if (filter) {
+      query.set('month', filter.month);
+      query.set('category_id', filter.category_id);
+    }
+    if (status) query.set('status', status);
+    setState({ loading: true });
+    api(`/receipts?${query}`, { signal: controller.signal })
+      .then((rows) => setState({ rows }))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setState({ error: err.message });
+      });
+    return () => controller.abort();
+  }, [filter, status, offset, refresh]);
+  return (
+    <section className="panel history-panel">
+      <div className="section-heading">
+        <h2>{filter ? `${filter.name}のレシート` : 'レシート一覧'}</h2>
+        <label className="inline-label">
+          表示
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setOffset(0);
+            }}
+          >
+            <option value="">すべて</option>
+            <option value="draft">確認待ち</option>
+            <option value="confirmed">確定済み</option>
+          </select>
+        </label>
+      </div>
+      {!filter && (
+        <p className="small muted">全期間の記録を表示。日付が未入力のレシートも確認できます。</p>
+      )}
+      {state.loading && (
+        <p className="loading" role="status">
+          一覧を読み込んでいます…
+        </p>
+      )}
+      <ErrorBox>{state.error}</ErrorBox>
+      {state.rows?.length === 0 && (
+        <div className="empty">
+          <strong>該当するレシートはありません。</strong>
+          <p>新しいレシートを登録すると、ここに表示されます。</p>
+        </div>
+      )}
+      <div className="receipt-list">
+        {state.rows?.map((row) => (
+          <button className="receipt-row" key={row.id} onClick={() => onOpen(row.id)}>
+            <span className="receipt-icon" aria-hidden="true">
+              ▤
+            </span>
+            <span className="receipt-summary">
+              <strong>{row.store_name || '店舗名を確認してください'}</strong>
+              <span className="small muted">
+                {row.purchase_date || '購入日未入力'} · #{row.id}
+              </span>
+            </span>
+            <span className="receipt-value">
+              <strong>{row.total_jpy === null ? '金額未入力' : yen(row.total_jpy)}</strong>
+              <span className={`pill ${row.status === 'confirmed' ? 'success' : ''}`}>
+                {row.status === 'confirmed'
+                  ? '確定済み'
+                  : row.ocr_status === 'processing' || row.ocr_status === 'pending'
+                    ? '読取中'
+                    : '確認待ち'}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="pagination">
+        <button
+          disabled={!offset || state.loading}
+          onClick={() => setOffset(Math.max(0, offset - 20))}
+        >
+          前の20件
+        </button>
+        <span className="small muted">{offset + 1}件目から表示</span>
+        <button
+          disabled={!state.rows || state.rows.length < 20}
+          onClick={() => setOffset(offset + 20)}
+        >
+          次の20件
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ReceiptUpload({ disabled, uploading, onUpload }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const camera = useRef(null);
+  const picker = useRef(null);
+  const imageTypes = 'image/jpeg,image/png,image/webp';
+
+  function choose(input) {
+    setOpen(false);
+    trigger.current.focus();
+    input.current.click();
+  }
+
+  return (
+    <div
+      className="receipt-upload"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          event.stopPropagation();
+          setOpen(false);
+          trigger.current.focus();
+        }
+      }}
+    >
+      <button
+        ref={trigger}
+        className="primary"
+        disabled={disabled}
+        aria-expanded={open && !disabled}
+        aria-controls="receipt-upload-options"
+        onClick={() => {
+          trigger.current.focus();
+          setOpen((expanded) => !expanded);
+        }}
+      >
+        {uploading ? '画像を登録中…' : '＋ レシートを登録'}
+      </button>
+      <div
+        id="receipt-upload-options"
+        className="receipt-upload-options"
+        hidden={!open || disabled}
+      >
+        <button onClick={() => choose(camera)}>カメラで撮る</button>
+        <button onClick={() => choose(picker)}>画像を選ぶ</button>
+      </div>
+      <input
+        ref={camera}
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-label="レシートを撮影"
+        type="file"
+        accept={imageTypes}
+        capture="environment"
+        onChange={onUpload}
+      />
+      <input
+        ref={picker}
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-label="レシート画像"
+        type="file"
+        accept={imageTypes}
+        onChange={onUpload}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [starting, setStarting] = useState(Boolean(getToken()));
+  const [page, setPage] = useState('dashboard');
+  const [month, setMonth] = useState(currentMonth);
+  const [filter, setFilter] = useState(null);
+  const [receiptId, setReceiptId] = useState(null);
+  const [reviewDirty, setReviewDirty] = useState(false);
+  const [screenBusy, setScreenBusy] = useState(false);
+  const [loginNotice, setLoginNotice] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    if (getToken())
+      api('/auth/me', { signal: controller.signal })
+        .then(setUser)
+        .catch(() => setToken(null))
+        .finally(() => setStarting(false));
+    const logout = () => {
+      setReviewDirty(false);
+      setScreenBusy(false);
+      setLoginNotice(
+        'ログインの有効期限が切れたか、アカウントが変更されました。ログインし直してください。',
+      );
+      setUser(null);
+      setReceiptId(null);
+      setPage('dashboard');
+      setFilter(null);
+      setActionNotice('');
+    };
+    window.addEventListener('auth-expired', logout);
+    return () => {
+      controller.abort();
+      window.removeEventListener('auth-expired', logout);
+    };
+  }, []);
+  function navigate(target) {
+    if (reviewDirty && !window.confirm('未保存の変更を破棄して移動しますか？')) return;
+    setReceiptId(null);
+    setReviewDirty(false);
+    setPage(target);
+    setFilter(null);
+    setError('');
+    setActionNotice('');
+  }
+  function changeMonth(next, hasUnsavedChanges = reviewDirty) {
+    if (
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(next) ||
+      next < '0001-01' ||
+      next > '9998-12' ||
+      next === month
+    )
+      return;
+    if (hasUnsavedChanges && !window.confirm('未保存の変更を破棄して月を切り替えますか？')) return;
+    setMonth(next);
+  }
+  async function upload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (reviewDirty && !window.confirm('別のレシートを登録します。未保存の変更は破棄されます。'))
+      return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError('画像は10MiB以下にしてください。');
+      return;
+    }
+    const form = new FormData();
+    form.append('image', file);
+    setUploading(true);
+    setError('');
+    try {
+      const row = await api('/receipts', { method: 'POST', body: form });
+      setReceiptId(row.id);
+      setReviewDirty(false);
+      setPage('history');
+      setFilter(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(false);
+    }
+  }
+  if (starting)
+    return (
+      <main className="loading" role="status">
+        ログイン情報を確認しています…
+      </main>
+    );
+  if (!user)
+    return (
+      <Login
+        notice={loginNotice}
+        onLogin={(profile) => {
+          setLoginNotice('');
+          setUser(profile);
+        }}
+      />
+    );
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="header-inner">
+          <div className="brand">
+            <Mark />
+            <span>暮らしの家計簿</span>
+          </div>
+          <div className="account">
+            <span className="small">{user.display_name}</span>
+            <button
+              disabled={screenBusy}
+              aria-label="アカウントのパスワード変更"
+              onClick={() => navigate('account')}
+            >
+              アカウント
+            </button>
+            <button
+              disabled={screenBusy}
+              onClick={() => {
+                if (reviewDirty && !window.confirm('未保存の変更を破棄してログアウトしますか？'))
+                  return;
+                setActionNotice('');
+                setToken(null);
+                setUser(null);
+                setReceiptId(null);
+                setReviewDirty(false);
+                setPage('dashboard');
+              }}
+            >
+              ログアウト
+            </button>
+          </div>
+          <div className="header-receipt-action">
+            <ReceiptUpload
+              disabled={uploading || screenBusy}
+              uploading={uploading}
+              onUpload={upload}
+            />
+          </div>
+          <nav aria-label="メインメニュー">
+            <button
+              className={page === 'dashboard' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('dashboard')}
+            >
+              月次集計
+            </button>
+            <button
+              className={page === 'history' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('history')}
+            >
+              レシート
+            </button>
+            <button
+              className={page === 'settings' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('settings')}
+            >
+              設定
+            </button>
+          </nav>
+        </div>
+      </header>
+      <main className="main-content">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">家族で共有する、毎日の記録</p>
+            <h1>
+              {receiptId !== null
+                ? 'レシートの確認'
+                : page === 'dashboard'
+                  ? '暮らしの支出を、ひと目で。'
+                  : page === 'settings'
+                    ? '設定'
+                    : page === 'account'
+                      ? 'パスワード変更'
+                      : '買い物の記録'}
+            </h1>
+          </div>
+          {page === 'dashboard' && (
+            <div className="heading-actions">
+              <label className="month-picker">
+                表示月
+                <input
+                  aria-label="表示月"
+                  disabled={screenBusy}
+                  type="month"
+                  min="0001-01"
+                  max="9998-12"
+                  value={month}
+                  onChange={(e) => changeMonth(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+        <ErrorBox>{error}</ErrorBox>
+        {actionNotice && (
+          <div className="notice success" role="status">
+            {actionNotice}
+          </div>
+        )}
+        {receiptId !== null ? (
+          <Review
+            key={receiptId}
+            id={receiptId}
+            onBusyChange={setScreenBusy}
+            onDeleted={() => {
+              setReceiptId(null);
+              setReviewDirty(false);
+              setScreenBusy(false);
+              setRefresh((n) => n + 1);
+              setPage('history');
+              setActionNotice('レシートを削除しました。集計にも反映されます。');
+            }}
+            onDirtyChange={setReviewDirty}
+            onClose={() => {
+              setReceiptId(null);
+              setReviewDirty(false);
+              setRefresh((n) => n + 1);
+            }}
+          />
+        ) : page === 'account' ? (
+          <PasswordSettings
+            onDirtyChange={setReviewDirty}
+            onBusyChange={setScreenBusy}
+            onChanged={() => {
+              setToken(null);
+              setUser(null);
+              setReceiptId(null);
+              setReviewDirty(false);
+              setScreenBusy(false);
+              setPage('dashboard');
+              setLoginNotice('パスワードを変更しました。新しいパスワードでログインしてください。');
+            }}
+          />
+        ) : page === 'settings' ? (
+          <AdminSettings
+            month={month}
+            onMonthChange={changeMonth}
+            user={user}
+            onProfileChange={setUser}
+            onDirtyChange={setReviewDirty}
+            onBusyChange={setScreenBusy}
+          />
+        ) : page === 'dashboard' ? (
+          <Dashboard
+            month={month}
+            user={user}
+            onBusyChange={setScreenBusy}
+            refresh={refresh}
+            onDrilldown={(row) => {
+              setFilter({ ...row, month });
+              setPage('history');
+            }}
+          />
+        ) : (
+          <>
+            {filter && (
+              <div className="filter-note">
+                <span>
+                  {filter.month} / {filter.name}で絞り込み中
+                </span>
+                <button onClick={() => setFilter(null)}>絞り込みを解除</button>
+              </div>
+            )}
+            <History filter={filter} refresh={refresh} onOpen={setReceiptId} />
+          </>
+        )}
+        <footer className="app-footer">
+          暮らしの家計簿<span>確定した記録を、家族で共有。</span>
+        </footer>
+      </main>
+    </div>
+  );
+}

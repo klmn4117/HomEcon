@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.env
+data/
+
+# Frontend build and dependencies
+frontend/node_modules/
+frontend/dist/
+
+*.auth-secret
+*.auth-secret.lock

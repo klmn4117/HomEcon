@@ -1,0 +1,152 @@
+.settings-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.2rem;
+}
+.settings-toolbar button {
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
+.inactive-filter {
+  margin-bottom: 0.7rem;
+}
+.management-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem 0.1rem;
+  border-bottom: 1px solid var(--border);
+}
+.management-identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.management-badges {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.management-row > button {
+  flex-shrink: 0;
+}
+.inactive-row {
+  color: var(--muted);
+}
+.settings-checks {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1.2rem 0;
+}
+.settings-editor .save-actions {
+  margin-top: 1.3rem;
+}
+.settings-tabs {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 1.4rem;
+}
+.settings-tabs .active,
+.settings-tabs button.active:hover:enabled {
+  background: var(--green);
+  color: white;
+  border-color: var(--green);
+}
+@media (max-width: 600px) {
+  .header-inner nav[aria-label='メインメニュー'] {
+    gap: 0.25rem;
+  }
+  .header-inner nav button {
+    font-size: 0.85rem;
+    padding-inline: clamp(0.85rem, 7.5vw, 1.5rem);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .management-row {
+    gap: 0.7rem;
+  }
+  .settings-toolbar {
+    align-items: flex-start;
+  }
+  .settings-toolbar > p {
+    font-size: 0.85rem;
+  }
+  .settings-toolbar button {
+    max-width: 145px;
+  }
+  .settings-editor .save-actions {
+    display: flex;
+  }
+  .settings-editor .save-actions button {
+    width: auto;
+    flex: 1;
+  }
+}
+
+.management-panel .section-heading > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .management-panel .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .management-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .management-identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .management-row > button {
+    grid-column: 2;
+    grid-row: 1;
+    margin-left: 0;
+  }
+  .management-badges {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+.management-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.password-panel {
+  max-width: 650px;
+}
+.password-panel h2 {
+  margin-bottom: 0.8rem;
+}
+.password-panel label {
+  margin-top: 1rem;
+}
+.app-header .account {
+  gap: 0.5rem;
+}
+.app-header .account button {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .management-actions {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+  }
+  .app-header .account {
+    gap: 0.35rem;
+  }
+  .app-header .account button {
+    padding-left: 0.1rem;
+    padding-right: 0.1rem;
+  }
+}

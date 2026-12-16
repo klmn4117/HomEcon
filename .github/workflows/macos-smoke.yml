@@ -1,0 +1,37 @@
+name: macOS install and OCR smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v7
+      - name: Install dependencies and prepare the app
+        run: |
+          npm install --global pnpm@11
+          cp .env.example .env
+          uv sync --python 3.12 --managed-python --extra ocr --frozen
+          uv run --no-sync --extra ocr --env-file .env python -m backend.local_run prepare
+      - name: Start the app and check the login page
+        run: |
+          uv run --no-sync --extra ocr --env-file .env python -m backend.local_run serve >server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; cat server.log' EXIT
+          curl --fail --silent --show-error --location \
+            --retry 15 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8000/ --output app.html
+          grep -q '/ui/assets/' app.html
+      - name: Run household flow and synthetic OCR checks
+        env:
+          RUN_LOCAL_OCR: '1'
+        run: uv run --no-sync --extra ocr --env-file .env pytest -q tests/test_household_flow.py tests/test_local_ocr.py

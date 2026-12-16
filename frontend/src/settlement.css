@@ -1,0 +1,118 @@
+.wallet-month-picker {
+  margin-bottom: 1rem;
+}
+.wallet-month-picker input {
+  width: 10rem;
+}
+.wallet-next {
+  margin-bottom: 1rem;
+}
+.wallet-next strong {
+  margin-left: 0.6rem;
+  color: var(--green);
+}
+.wallet-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 1rem;
+}
+.wallet-schedule {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.wallet-schedule summary {
+  cursor: pointer;
+}
+.wallet-schedule ul {
+  padding-left: 1.4rem;
+}
+.settlement-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 1rem 0;
+}
+.member-list {
+  margin-bottom: 1rem;
+}
+.member-row {
+  display: grid;
+  grid-template-columns: 1fr 180px 70px;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 0;
+}
+.check-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.check-label input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--green);
+}
+.member-row > span {
+  text-align: right;
+}
+.member-list + p {
+  margin: 0.8rem 0 1rem;
+}
+.payment-plan {
+  list-style: none;
+  background: #eef5f0;
+  border-radius: 10px;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+}
+.payment-plan li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+}
+.payment-plan li + li {
+  border-top: 1px solid var(--border);
+}
+.payment-plan span {
+  overflow-wrap: anywhere;
+}
+.payment-plan strong {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .header-inner nav {
+    gap: 1.8rem;
+  }
+  .header-inner nav button {
+    font-size: 0.9rem;
+  }
+  .wallet-form {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+  }
+  .wallet-form button {
+    grid-column: 1/-1;
+  }
+  .member-row {
+    grid-template-columns: 1fr 100px;
+    gap: 0.7rem;
+  }
+  .member-row > span {
+    grid-column: 2;
+  }
+  .wallet-form input {
+    font-size: 0.9rem;
+  }
+  .heading-actions {
+    flex-wrap: wrap;
+  }
+}
