@@ -61,9 +61,6 @@
 .member-row > span {
   text-align: right;
 }
-.member-list + p {
-  margin: 0.8rem 0 1rem;
-}
 .payment-plan {
   list-style: none;
   background: #eef5f0;

@@ -31,3 +31,20 @@ caddy run --config deploy/Caddyfile --adapter caddyfile --envfile .env
 ```
 
 証明書やプロキシの設定を更新したら、同じ構成でCaddyを再起動します。許可した端末でURL、TLS証明書、ログイン、元画像を確認します。プロキシ経由の接続では、指定した信頼済みプロキシの転送ヘッダーが接続元ごとのログイン試行制限に使われます。
+
+## バックアップと更新
+
+アプリを停止してから、DBと参照中のレシート画像をバックアップします。
+
+```powershell
+.\run-local.ps1 -Action Backup
+```
+
+macOSでは次を実行します。
+
+```sh
+mkdir -p data/backups
+uv run --no-sync --extra ocr --env-file .env python -m backend.local_run backup --output "data/backups/household-$(date +%Y%m%d-%H%M%S).zip"
+```
+
+`.env` やログインの署名鍵、HTTPSの証明書と秘密鍵はバックアップZIPに含まれません。必要に応じて別途保管してください。更新後は、同じ保存先を指定してセットアップの `Prepare` または `prepare` を実行してから起動します。

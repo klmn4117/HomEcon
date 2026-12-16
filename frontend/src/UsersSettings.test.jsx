@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import UsersSettings from './UsersSettings.jsx';
@@ -72,7 +72,7 @@ it('prevents self lockout and updates the signed-in display name', async () => {
   );
 });
 
-it('confirms suspension and retains failed edits until reloading', async () => {
+it('confirms suspension and retains failed edits', async () => {
   const user = userEvent.setup();
   mount();
   await user.click(await screen.findByLabelText('家族のユーザー設定を編集'));
@@ -83,10 +83,6 @@ it('confirms suspension and retains failed edits until reloading', async () => {
   expect(screen.getByLabelText('ユーザーの利用を有効にする')).not.toBeChecked();
   expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('既存のログインも無効'));
   expect(writes[0][1]).toMatchObject({ is_active: false, expected_revision: member.revision });
-  await user.click(screen.getByRole('button', { name: 'ユーザーを再読み込み' }));
-  await waitFor(() =>
-    expect(screen.queryByLabelText('ユーザーの利用を有効にする')).not.toBeInTheDocument(),
-  );
 });
 
 it('checks password confirmation, retains duplicate inputs, and clears credentials after creation', async () => {

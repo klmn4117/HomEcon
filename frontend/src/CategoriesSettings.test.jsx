@@ -107,12 +107,12 @@ it('guards unsaved edits when switching settings tabs', async () => {
   expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   window.confirm.mockReturnValue(true);
   await user.click(screen.getByRole('button', { name: 'ユーザー設定' }));
-  await screen.findByText('家族のユーザー');
+  await screen.findByRole('heading', { name: 'ユーザー', exact: true });
   const walletHeading = await screen.findByRole('heading', { name: '財布の設定' });
   const allocation = screen.getByRole('region', { name: '2026-11 の参加者と負担割合' });
   expect(within(allocation).getByLabelText('負担割合の対象月')).toHaveValue('2026-11');
   expect(
-    walletHeading.compareDocumentPosition(allocation) & Node.DOCUMENT_POSITION_FOLLOWING,
+    allocation.compareDocumentPosition(walletHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(screen.queryByRole('button', { name: '財布・負担割合' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('カテゴリの名前')).not.toBeInTheDocument();
@@ -121,10 +121,21 @@ it('guards unsaved edits when switching settings tabs', async () => {
   await user.click(screen.getByRole('button', { name: 'ユーザーを追加' }));
   await user.type(screen.getByLabelText('表示名'), '追加予定');
   await user.selectOptions(screen.getByLabelText('財布モード'), 'multiple');
-  await user.click(screen.getByRole('button', { name: '財布・負担割合を再読み込み' }));
-  await waitFor(() => expect(screen.getByLabelText('財布モード')).toHaveValue('single'));
+  const reload = screen.getByRole('button', { name: '再読み込み' });
+  window.confirm.mockReturnValue(false);
+  await user.click(reload);
+  expect(screen.getByLabelText('財布モード')).toHaveValue('multiple');
   expect(screen.getByLabelText('表示名')).toHaveValue('追加予定');
   expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+  window.confirm.mockReturnValue(true);
+  fetch.mockClear();
+  await user.click(reload);
+  expect(await screen.findByLabelText('財布モード')).toHaveValue('single');
+  expect(screen.queryByLabelText('表示名')).not.toBeInTheDocument();
+  expect(fetch.mock.calls.filter(([path]) => path === '/users')).toHaveLength(2);
+  expect(fetch.mock.calls.some(([path]) => path === '/settings/wallet')).toBe(true);
+  expect(onDirtyChange).toHaveBeenLastCalledWith(false);
 });
 
 it('shows read-only wallet settings when a fresh profile has no admin access', async () => {

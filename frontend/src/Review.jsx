@@ -381,13 +381,12 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
         <>
           {processing && (
             <div className="notice" role="status">
-              画像を読み取っています。完了すると、この画面に結果が表示されます。
+              画像を読み取り中…
             </div>
           )}
           {receipt.ocr_status === 'failed' && (
             <div className="notice warning">
-              <strong>画像の読み取りが完了しませんでした。</strong>
-              <p>元画像を見ながら手動で入力できます。</p>
+              <strong>読み取れませんでした。再試行するか、手入力してください。</strong>
               {canRetry && (
                 <button disabled={busy || dirty || deleteOpen} onClick={retry}>
                   もう一度読み取る
@@ -397,7 +396,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
           )}
           {(locked || context.month_locked) && (
             <div className="notice warning">
-              この月は精算確定済みです。確定済みの記録は変更できません。
+              精算確定済みの月です。
               {receipt.status === 'draft' &&
                 '購入日を修正する場合は、別の未確定月を選んでください。'}
             </div>
@@ -408,13 +407,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
             </div>
           )}
           <section className="panel receipt-delete-actions">
-            <p className="small muted">
-              {receipt.month_locked
-                ? '精算確定済みの月のレシートは削除できません。'
-                : processing
-                  ? '画像の読み取り中は削除できません。'
-                  : '重複や誤登録のレシートは削除できます。'}
-            </p>
+            {processing && <p className="small muted">読み取り中は削除できません。</p>}
             <button
               type="button"
               className="danger-outline"
@@ -456,9 +449,6 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
               ) : (
                 <p className="muted">{imageError || '画像を読み込んでいます…'}</p>
               )}
-              <p className="small muted">
-                読み取り結果と見比べて、気になる箇所を修正してください。
-              </p>
             </section>
             <form
               className="review-form"
@@ -533,12 +523,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
               </section>
               <section className="panel items-panel">
                 <div className="section-heading">
-                  <div>
-                    <h2>{aggregate ? 'レシート合計' : '商品明細'}</h2>
-                    {!aggregate && (
-                      <p className="small muted">値引き・税調整は「調整」を選びます。</p>
-                    )}
-                  </div>
+                  <h2>{aggregate ? 'レシート合計' : '商品明細'}</h2>
                   {unclassified > 0 && (
                     <span className="pill warning">未分類 {unclassified}件</span>
                   )}
@@ -664,11 +649,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
                           </div>
                         ))}
                       </div>
-                      {!draft.items.length && (
-                        <p className="empty">
-                          明細はまだありません。商品名と金額を追加してください。
-                        </p>
-                      )}
+                      {!draft.items.length && <p className="empty">明細はありません。</p>}
                       {converting && detailReading && (
                         <p role="status">明細を読み取り中です。この画面を離れても続きます。</p>
                       )}
@@ -734,16 +715,14 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
                         : yen(difference)}
                   </strong>
                 </div>
-                <p className="small muted">
-                  {staleDetail
-                    ? '確定済みのレシートが更新されました。下書きを確認し、最新情報からやり直してください。'
-                    : converting && confirmError
-                      ? confirmError
-                      : receipt.status === 'confirmed'
-                        ? '変更を保存すると、確定済みの記録と集計を更新します。'
-                        : confirmError ||
-                          '金額と分類を確認できました。確定すると月次集計に反映されます。'}
-                </p>
+                {(staleDetail ||
+                  (confirmError && (converting || receipt.status !== 'confirmed'))) && (
+                  <p className="small muted">
+                    {staleDetail
+                      ? 'レシートが更新されました。下書きを確認し、最新の記録からやり直してください。'
+                      : confirmError}
+                  </p>
+                )}
                 <div className="save-actions">
                   {converting && (
                     <button

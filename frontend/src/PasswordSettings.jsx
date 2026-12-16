@@ -51,15 +51,16 @@ export default function PasswordSettings({
   return (
     <form className="panel settings-editor password-panel" onSubmit={submit}>
       <h2>{target ? `${target.display_name}のパスワード再設定` : 'パスワードの変更'}</h2>
-      <p className="muted small">
-        {target
-          ? `対象ユーザー：${target.username}${target.is_active ? '' : '（利用停止中・再設定後も停止を維持）'}`
-          : '現在のパスワードを確認してから変更します。'}
-      </p>
+      {target && (
+        <p className="muted small">
+          {target.username}
+          {!target.is_active && '（利用停止中）'}
+        </p>
+      )}
       <p className="small">
         {target
           ? '再設定すると対象ユーザーは全端末で再ログインが必要です。'
-          : '変更すると自分のログインは全端末で無効になります。新しいパスワードでログインし直してください。'}
+          : '変更後は全端末で再ログインが必要です。'}
       </p>
       {error && (
         <div className="notice error" role="alert">

@@ -49,11 +49,9 @@ function Login({ onLogin, notice }) {
       <section className="login-card">
         <div className="brand">
           <Mark />
-          <span>暮らしの家計簿</span>
+          <span>うち勘定</span>
         </div>
-        <p className="eyebrow">日々の買い物を、家族の記録に。</p>
         <h1>おかえりなさい。</h1>
-        <p className="muted">レシートの確認と、今月の支出をここから。</p>
         {notice && (
           <div className="notice success" role="status">
             {notice}
@@ -73,7 +71,6 @@ function Login({ onLogin, notice }) {
             {busy ? 'ログイン中…' : 'ログイン'}
           </button>
         </form>
-        <p className="small muted">この家庭の管理者が登録したアカウントで利用できます。</p>
       </section>
     </main>
   );
@@ -104,7 +101,7 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
     <>
       <section className="overview-grid">
         <div className="total-card">
-          <span className="eyebrow">この月の共同支出</span>
+          <span className="eyebrow">共同支出</span>
           <div className="total-amount">{yen(report.total_jpy)}</div>
           <div className="total-meta">
             <span>確定済み {report.receipt_count} 件</span>
@@ -123,7 +120,6 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
               ? `${report.previous_month}の支出 ${yen(report.previous_total_jpy)}`
               : '比較できる前月はありません'}
           </p>
-          <span className="small muted">下書きは集計に含みません。</span>
         </div>
       </section>
       {report.wallet_mode === 'multiple' && (
@@ -131,16 +127,11 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
       )}
       <section className="panel category-panel">
         <div className="section-heading">
-          <div>
-            <h2>カテゴリ別の支出</h2>
-            <p className="muted small">カテゴリを選ぶと、その月のレシートを確認できます。</p>
-          </div>
-          <span className="pill">{month.replace('-', '年 ')}月</span>
+          <h2>カテゴリ別支出</h2>
         </div>
         {report.categories.length === 0 ? (
           <div className="empty">
-            <strong>この月の記録は、まだありません。</strong>
-            <p>レシートを確認して確定すると、ここに集計されます。</p>
+            <strong>確定済みの支出はありません。</strong>
           </div>
         ) : (
           <div className="category-list">
@@ -167,7 +158,6 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
           <span>値引き・税などの調整</span>
           <strong>{yen(report.adjustment_jpy)}</strong>
         </div>
-        <p className="small muted">調整額はカテゴリに配分せず、別に表示しています。</p>
       </section>
       {report.wallet_mode === 'multiple' && (
         <section className="panel">
@@ -215,7 +205,6 @@ function History({ filter, onOpen, refresh }) {
   return (
     <section className="panel history-panel">
       <div className="section-heading">
-        <h2>{filter ? `${filter.name}のレシート` : 'レシート一覧'}</h2>
         <label className="inline-label">
           表示
           <select
@@ -231,9 +220,6 @@ function History({ filter, onOpen, refresh }) {
           </select>
         </label>
       </div>
-      {!filter && (
-        <p className="small muted">全期間の記録を表示。日付が未入力のレシートも確認できます。</p>
-      )}
       {state.loading && (
         <p className="loading" role="status">
           一覧を読み込んでいます…
@@ -243,7 +229,6 @@ function History({ filter, onOpen, refresh }) {
       {state.rows?.length === 0 && (
         <div className="empty">
           <strong>該当するレシートはありません。</strong>
-          <p>新しいレシートを登録すると、ここに表示されます。</p>
         </div>
       )}
       <div className="receipt-list">
@@ -468,7 +453,7 @@ export default function App() {
         <div className="header-inner">
           <div className="brand">
             <Mark />
-            <span>暮らしの家計簿</span>
+            <span>うち勘定</span>
           </div>
           <div className="account">
             <span className="small">{user.display_name}</span>
@@ -495,71 +480,68 @@ export default function App() {
               ログアウト
             </button>
           </div>
-          <div className="header-receipt-action">
-            <ReceiptUpload
-              disabled={uploading || screenBusy}
-              uploading={uploading}
-              onUpload={upload}
-            />
+          <div className="header-navigation">
+            <nav aria-label="メインメニュー">
+              <button
+                className={page === 'dashboard' ? 'active' : ''}
+                disabled={screenBusy}
+                onClick={() => navigate('dashboard')}
+              >
+                月次集計
+              </button>
+              <button
+                className={page === 'history' ? 'active' : ''}
+                disabled={screenBusy}
+                onClick={() => navigate('history')}
+              >
+                レシート
+              </button>
+              <button
+                className={page === 'settings' ? 'active' : ''}
+                disabled={screenBusy}
+                onClick={() => navigate('settings')}
+              >
+                設定
+              </button>
+            </nav>
+            <div className="header-receipt-action">
+              <ReceiptUpload
+                disabled={uploading || screenBusy}
+                uploading={uploading}
+                onUpload={upload}
+              />
+            </div>
           </div>
-          <nav aria-label="メインメニュー">
-            <button
-              className={page === 'dashboard' ? 'active' : ''}
-              disabled={screenBusy}
-              onClick={() => navigate('dashboard')}
-            >
-              月次集計
-            </button>
-            <button
-              className={page === 'history' ? 'active' : ''}
-              disabled={screenBusy}
-              onClick={() => navigate('history')}
-            >
-              レシート
-            </button>
-            <button
-              className={page === 'settings' ? 'active' : ''}
-              disabled={screenBusy}
-              onClick={() => navigate('settings')}
-            >
-              設定
-            </button>
-          </nav>
         </div>
       </header>
       <main className="main-content">
-        <div className="page-heading">
-          <div>
-            <p className="eyebrow">家族で共有する、毎日の記録</p>
-            <h1>
-              {receiptId !== null
-                ? 'レシートの確認'
-                : page === 'dashboard'
-                  ? '暮らしの支出を、ひと目で。'
-                  : page === 'settings'
-                    ? '設定'
-                    : page === 'account'
-                      ? 'パスワード変更'
-                      : '買い物の記録'}
-            </h1>
+        <h1 className={receiptId === null ? 'visually-hidden' : 'page-heading'}>
+          {receiptId !== null
+            ? 'レシートの確認'
+            : page === 'dashboard'
+              ? '月次集計'
+              : page === 'settings'
+                ? '設定'
+                : page === 'account'
+                  ? 'パスワード変更'
+                  : 'レシート'}
+        </h1>
+        {receiptId === null && page === 'dashboard' && (
+          <div className="dashboard-toolbar">
+            <label className="month-picker">
+              表示月
+              <input
+                aria-label="表示月"
+                disabled={screenBusy}
+                type="month"
+                min="0001-01"
+                max="9998-12"
+                value={month}
+                onChange={(e) => changeMonth(e.target.value)}
+              />
+            </label>
           </div>
-          {page === 'dashboard' && (
-            <div className="heading-actions">
-              <label className="month-picker">
-                表示月
-                <input
-                  aria-label="表示月"
-                  disabled={screenBusy}
-                  type="month"
-                  min="0001-01"
-                  max="9998-12"
-                  value={month}
-                  onChange={(e) => changeMonth(e.target.value)}
-                />
-              </label>
-            </div>
-          )}
-        </div>
+        )}
         <ErrorBox>{error}</ErrorBox>
         {actionNotice && (
           <div className="notice success" role="status">
@@ -625,7 +607,7 @@ export default function App() {
             {filter && (
               <div className="filter-note">
                 <span>
-                  {filter.month} / {filter.name}で絞り込み中
+                  {filter.month} · <strong>{filter.name}のレシート</strong>
                 </span>
                 <button onClick={() => setFilter(null)}>絞り込みを解除</button>
               </div>
@@ -633,9 +615,7 @@ export default function App() {
             <History filter={filter} refresh={refresh} onOpen={setReceiptId} />
           </>
         )}
-        <footer className="app-footer">
-          暮らしの家計簿<span>確定した記録を、家族で共有。</span>
-        </footer>
+        <footer className="app-footer">うち勘定</footer>
       </main>
     </div>
   );

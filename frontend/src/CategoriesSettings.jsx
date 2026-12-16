@@ -12,7 +12,6 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [reload, setReload] = useState(0);
   const [showInactive, setShowInactive] = useState(true);
   useSettingsGuard(dirty, busy, onDirtyChange, onBusyChange);
   useEffect(() => {
@@ -26,7 +25,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
         if (err.name !== 'AbortError') setError(err.message);
       });
     return () => controller.abort();
-  }, [reload]);
+  }, []);
   function change(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
     setDirty(true);
@@ -49,15 +48,6 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
       setForm(empty());
       setDirty(false);
       setError('');
-    }
-  }
-  function refresh() {
-    if (discard()) {
-      setEditor(null);
-      setForm(empty());
-      setDirty(false);
-      setRows(null);
-      setReload((n) => n + 1);
     }
   }
   async function submit(event) {
@@ -106,12 +96,6 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   const creating = editor === 'create';
   return (
     <>
-      <div className="settings-toolbar">
-        <p className="muted small">無効にしたカテゴリも、過去の購入記録と集計には残ります。</p>
-        <button disabled={busy} onClick={refresh}>
-          カテゴリを再読み込み
-        </button>
-      </div>
       {error && (
         <div className="notice error" role="alert">
           {error}
@@ -124,10 +108,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
       )}
       <section className="panel management-panel">
         <div className="section-heading">
-          <div>
-            <h2>支出のカテゴリ</h2>
-            <p className="muted small">表示順が小さいものから並びます。同じ値は登録順です。</p>
-          </div>
+          <h2>支出カテゴリ</h2>
           <button className="primary" disabled={busy || !rows} onClick={() => open(null)}>
             カテゴリを追加
           </button>
@@ -218,9 +199,11 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                 このカテゴリを有効にする
               </label>
             )}
-            <p className="small muted">
-              無効にすると、新しい明細の選択候補・自動分類の候補から外れます。名称変更は過去の集計にも反映されます。
-            </p>
+            {!creating && (
+              <p className="small muted">
+                無効にしても履歴は残ります。名称変更は過去の集計にも反映されます。
+              </p>
+            )}
             <div className="save-actions">
               <button type="button" onClick={close}>
                 キャンセル

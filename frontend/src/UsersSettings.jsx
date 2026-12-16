@@ -26,7 +26,6 @@ export default function UsersSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [reload, setReload] = useState(0);
   const [showInactive, setShowInactive] = useState(true);
   useSettingsGuard(dirty, busy, onDirtyChange, onBusyChange);
   useEffect(() => {
@@ -40,7 +39,7 @@ export default function UsersSettings({
         if (err.name !== 'AbortError') setError(err.message);
       });
     return () => controller.abort();
-  }, [reload]);
+  }, []);
   function change(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
     setDirty(true);
@@ -65,16 +64,6 @@ export default function UsersSettings({
       setForm(empty());
       setDirty(false);
       setError('');
-    }
-  }
-  function refresh() {
-    if (discard()) {
-      setPasswordTarget(null);
-      setEditor(null);
-      setForm(empty());
-      setDirty(false);
-      setUsers(null);
-      setReload((n) => n + 1);
     }
   }
   async function submit(event) {
@@ -153,12 +142,6 @@ export default function UsersSettings({
   const creating = editor === 'create';
   return (
     <>
-      <div className="settings-toolbar">
-        <p className="muted small">利用を停止しても、購入履歴や精算記録は残ります。</p>
-        <button disabled={busy} onClick={refresh}>
-          ユーザーを再読み込み
-        </button>
-      </div>
       {error && (
         <div className="notice error" role="alert">
           {error}
@@ -172,8 +155,7 @@ export default function UsersSettings({
       <section className="panel management-panel">
         <div className="section-heading">
           <div>
-            <h2>家族のユーザー</h2>
-            <p className="muted small">自分自身の利用停止・管理者解除はできません。</p>
+            <h2>ユーザー</h2>
           </div>
           <button className="primary" disabled={busy || !users} onClick={() => open(null)}>
             ユーザーを追加

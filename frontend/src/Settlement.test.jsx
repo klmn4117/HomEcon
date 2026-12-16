@@ -96,20 +96,24 @@ it('schedules a wallet change for next month', async () => {
   expect(JSON.parse(body[1].body)).toEqual({ mode: 'multiple', effective_from: '2026-12' });
 });
 
-it('saves weights from settings with the current calculation token', async () => {
+it('shows legacy weights as an equivalent integer ratio and saves integer weights', async () => {
   const user = userEvent.setup();
+  current.members[0].weight = '1.5';
   render(<WalletSettings month="2026-11" user={admin} />);
   const weight = await screen.findByLabelText('あおいの負担割合');
+  expect(weight).toHaveValue('3');
+  expect(screen.getByLabelText('はるの負担割合')).toHaveValue('2');
+  expect(screen.getByText('60.0%')).toBeInTheDocument();
   await user.clear(weight);
-  await user.type(weight, '3');
+  await user.type(weight, '4');
   await user.click(screen.getByRole('button', { name: '参加者・負担割合を保存' }));
   await screen.findByText('この月の参加者と負担割合を保存しました。');
   const request = calls.find(([path]) => path === '/settlements/2026-11/members');
   expect(JSON.parse(request[1].body)).toEqual({
     calculation_token: 'a'.repeat(64),
     members: [
-      { user_id: 1, weight: '3' },
-      { user_id: 2, weight: '1' },
+      { user_id: 1, weight: '4' },
+      { user_id: 2, weight: '2' },
     ],
   });
 });

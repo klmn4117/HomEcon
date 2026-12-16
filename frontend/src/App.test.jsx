@@ -76,7 +76,7 @@ it('logs in, renders monthly report, and drills down into confirmed receipts', a
   const tabs = screen.getByRole('navigation', { name: 'メインメニュー' });
   expect(screen.getByRole('banner')).toContainElement(register);
   expect(tabs).not.toContainElement(register);
-  expect(register.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(tabs.compareDocumentPosition(register) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByRole('button', { name: '画像を選ぶ' })).not.toBeInTheDocument();
   await user.click(register);
   expect(openCamera).not.toHaveBeenCalled();

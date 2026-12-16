@@ -157,19 +157,31 @@ h2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.45rem 1rem;
+  gap: 0.85rem 1rem;
+}
+.header-navigation {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
 }
 .header-receipt-action {
-  grid-column: 1 / -1;
   justify-self: end;
 }
+.header-receipt-action .primary {
+  min-height: 52px;
+  min-width: 10.25rem;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
 .header-inner nav {
-  grid-column: 1 / -1;
-  min-height: 48px;
+  min-height: 56px;
   display: flex;
   align-self: stretch;
-  justify-content: flex-start;
   gap: 0.625rem;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .header-inner nav button {
   border: 0;
@@ -178,6 +190,9 @@ h2 {
   padding: 0 1.75rem;
   background: none;
   border-bottom: 3px solid transparent;
+}
+.header-inner nav button:focus-visible {
+  outline-offset: -3px;
 }
 .header-inner nav .active {
   border-color: var(--green);
@@ -202,18 +217,13 @@ h2 {
   padding: 2.8rem 2rem 1rem;
   margin: auto;
 }
-.page-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin-bottom: 2rem;
+.page-heading,
+.dashboard-toolbar {
+  margin-bottom: 1.3rem;
 }
-.heading-actions {
+.dashboard-toolbar {
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-shrink: 0;
+  justify-content: flex-end;
 }
 .receipt-upload {
   position: relative;
@@ -408,12 +418,11 @@ h2 {
   margin-top: 0.5rem;
 }
 .app-footer {
+  text-align: right;
   border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: space-between;
-  color: #7b8981;
-  padding: 1.2rem 0.2rem;
-  margin-top: 3rem;
+  color: var(--muted);
+  padding: 0.8rem 0;
+  margin-top: 2rem;
   font-size: 0.875rem;
 }
 .notice {
@@ -467,18 +476,15 @@ h2 {
   box-shadow: 0 16px 60px #1f51380a;
 }
 .login-card .brand {
-  margin-bottom: 2.5rem;
+  margin-bottom: 1rem;
 }
 .login-card h1 {
-  margin: 0.65rem 0;
+  margin: 0;
 }
 .login-card form {
-  margin: 1.8rem 0 1.3rem;
+  margin-top: 1.8rem;
   display: grid;
   gap: 1.1rem;
-}
-.login-card .eyebrow {
-  margin-bottom: 0.4rem;
 }
 .inline-label {
   display: flex;
@@ -701,13 +707,6 @@ h2 {
   .account > span {
     display: none;
   }
-  .page-heading {
-    align-items: flex-start;
-  }
-  .heading-actions {
-    flex-direction: column;
-    align-items: flex-end;
-  }
   .overview-grid {
     grid-template-columns: 1.2fr 1fr;
   }
@@ -735,8 +734,8 @@ h2 {
 }
 @media (max-width: 600px) {
   .header-inner {
-    gap: 0.35rem 0.5rem;
-    padding: 0.75rem 1rem 0;
+    gap: 0.7rem 0.5rem;
+    padding: 0.75rem clamp(0.75rem, calc(5vw - 0.25rem), 1rem) 0;
   }
   .brand {
     font-size: 1rem;
@@ -751,21 +750,19 @@ h2 {
   .main-content {
     padding: 1.7rem 1rem 1rem;
   }
-  .page-heading {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-    margin-bottom: 1.3rem;
+  .header-inner nav {
+    gap: 0.2rem;
   }
-  .heading-actions {
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.6rem;
+  .header-inner nav button {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: clamp(0.775rem, 3.8vw, 0.85rem);
+    padding-inline: clamp(0.1rem, calc(7vw - 1.3rem), 0.85rem);
   }
   .header-receipt-action .primary {
-    font-size: 0.875rem;
-    padding: 0.7rem 0.8rem;
+    min-width: 7.75rem;
+    font-size: clamp(0.825rem, 3.6vw, 0.9rem);
+    padding-inline: 0.35rem;
   }
   .month-picker {
     font-size: 0;
@@ -817,11 +814,6 @@ h2 {
   }
   .section-heading > .pill {
     display: none;
-  }
-  .app-footer {
-    flex-direction: column;
-    gap: 0.4rem;
-    margin-top: 2rem;
   }
   .login-card {
     padding: 1.8rem;

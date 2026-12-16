@@ -3,13 +3,29 @@ import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
 
 const labelMode = (mode) => (mode === 'multiple' ? '別財布' : '共通財布');
-const memberForm = (view, users) =>
-  Object.fromEntries(
-    users.map((person) => {
-      const member = view.members.find((row) => row.user_id === person.id);
-      return [person.id, { selected: Boolean(member), weight: member?.weight || '1' }];
-    }),
+function greatestCommonDivisor(a, b) {
+  while (b !== 0) {
+    [a, b] = [b, a % b];
+  }
+  return a;
+}
+
+function memberForm(view, users) {
+  const weights = view.members.map((member) => Number(member.weight));
+  // Use the smallest equivalent integer weights when restoring legacy decimals.
+  const hasFractions = weights.some((weight) => !Number.isInteger(weight));
+  const units = hasFractions ? weights.map((weight) => Math.round(weight * 1000000)) : weights;
+  const divisor = hasFractions ? units.reduce(greatestCommonDivisor, 0) : 1;
+  const byUser = new Map(
+    view.members.map((member, index) => [member.user_id, units[index] / divisor]),
   );
+  return Object.fromEntries(
+    users.map((person) => [
+      person.id,
+      { selected: byUser.has(person.id), weight: String(byUser.get(person.id) ?? 1) },
+    ]),
+  );
+}
 
 export default function WalletSettings({
   month,
@@ -26,7 +42,6 @@ export default function WalletSettings({
   const [walletDraft, setWalletDraft] = useState({ mode: 'single', effective_from: '' });
   const [memberDirty, setMemberDirty] = useState(false);
   const [walletDirty, setWalletDirty] = useState(false);
-  const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -55,15 +70,7 @@ export default function WalletSettings({
         if (err.name !== 'AbortError') setError(err.message);
       });
     return () => controller.abort();
-  }, [month, reload, usersRevision]);
-  function reloadPage() {
-    if (
-      (memberDirty || walletDirty) &&
-      !window.confirm('未保存の内容を破棄して再読み込みしますか？')
-    )
-      return;
-    setReload((n) => n + 1);
-  }
+  }, [month, usersRevision]);
   async function saveWallet(event) {
     event.preventDefault();
     setBusy(true);
@@ -90,12 +97,10 @@ export default function WalletSettings({
       !selected.length ||
       selected.some(
         ([, row]) =>
-          !/^\d+(\.\d{1,6})?$/.test(row.weight) ||
-          Number(row.weight) <= 0 ||
-          Number(row.weight) > 1000000,
+          !/^\d+$/.test(row.weight) || Number(row.weight) <= 0 || Number(row.weight) > 1000000,
       )
     ) {
-      setError('参加者を1人以上選び、負担割合を0より大きい数（小数6桁まで）で指定してください。');
+      setError('参加者を1人以上選び、負担割合に1〜1,000,000の整数を入力してください。');
       return;
     }
     setBusy(true);
@@ -144,6 +149,104 @@ export default function WalletSettings({
       )}
       {view && wallet && (
         <>
+          <section className="panel" aria-labelledby="wallet-allocation-heading">
+            <div className="section-heading">
+              <h2 id="wallet-allocation-heading">
+                {month} の{sharedWallet ? '負担割合' : '参加者と負担割合'}
+              </h2>
+            </div>
+            <label className="wallet-month-picker">
+              負担割合の対象月
+              <input
+                type="month"
+                min="0001-01"
+                max="9998-12"
+                value={month}
+                disabled={busy}
+                onChange={(event) => onMonthChange(event.target.value)}
+              />
+            </label>
+            {sharedWallet ? (
+              <p className="muted">共通財布の月は負担割合の設定が不要です。</p>
+            ) : (
+              <form onSubmit={saveMembers}>
+                {locked && <p className="small muted">精算確定済み</p>}
+                <fieldset disabled={busy || locked || !user.is_admin}>
+                  {user.is_admin && !locked && (
+                    <p className="small muted" id="wallet-weight-hint">
+                      均等割りは、参加者全員の負担割合に「1」を入力します。
+                    </p>
+                  )}
+                  <div className="member-list">
+                    {users
+                      .filter((person) => person.is_active || members[person.id]?.selected)
+                      .map((person) => {
+                        const required =
+                          view.members.some(
+                            (row) => row.user_id === person.id && row.paid_jpy > 0,
+                          ) ||
+                          view.transfers.some(
+                            (row) => row.from_user_id === person.id || row.to_user_id === person.id,
+                          );
+                        const row = members[person.id] || { selected: false, weight: '1' };
+                        return (
+                          <div className="member-row" key={person.id}>
+                            <label className="check-label">
+                              <input
+                                type="checkbox"
+                                aria-label={`${person.display_name}を精算に参加`}
+                                checked={row.selected}
+                                disabled={required}
+                                onChange={(e) => {
+                                  setMembers({
+                                    ...members,
+                                    [person.id]: { ...row, selected: e.target.checked },
+                                  });
+                                  setMemberDirty(true);
+                                }}
+                              />
+                              {person.display_name}
+                              {!person.is_active && '（無効）'}
+                            </label>
+                            <label>
+                              負担割合
+                              <input
+                                aria-label={`${person.display_name}の負担割合`}
+                                aria-describedby={
+                                  user.is_admin && !locked ? 'wallet-weight-hint' : undefined
+                                }
+                                inputMode="numeric"
+                                pattern="[0-9]+"
+                                disabled={!row.selected}
+                                value={row.weight}
+                                onChange={(e) => {
+                                  if (!/^\d*$/.test(e.target.value)) return;
+                                  setMembers({
+                                    ...members,
+                                    [person.id]: { ...row, weight: e.target.value },
+                                  });
+                                  setMemberDirty(true);
+                                }}
+                              />
+                            </label>
+                            <span className="small muted">
+                              {row.selected && selectedWeight > 0
+                                ? `${((Number(row.weight) / selectedWeight) * 100).toFixed(1)}%`
+                                : '対象外'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                  {user.is_admin && (
+                    <button type="submit" disabled={!memberDirty}>
+                      参加者・負担割合を保存
+                    </button>
+                  )}
+                </fieldset>
+              </form>
+            )}
+          </section>
           <section className="panel">
             <div className="section-heading">
               <div>
@@ -210,105 +313,7 @@ export default function WalletSettings({
               </details>
             )}
           </section>
-          <section className="panel" aria-labelledby="wallet-allocation-heading">
-            <div className="section-heading">
-              <h2 id="wallet-allocation-heading">
-                {month} の{sharedWallet ? '負担割合' : '参加者と負担割合'}
-              </h2>
-              {!sharedWallet && <span className="small muted">均等割りは全員「1」</span>}
-            </div>
-            <label className="wallet-month-picker">
-              負担割合の対象月
-              <input
-                type="month"
-                min="0001-01"
-                max="9998-12"
-                value={month}
-                disabled={busy}
-                onChange={(event) => onMonthChange(event.target.value)}
-              />
-            </label>
-            {sharedWallet ? (
-              <p className="muted">共通財布の月は負担割合の設定が不要です。</p>
-            ) : (
-              <form onSubmit={saveMembers}>
-                <fieldset disabled={busy || locked || !user.is_admin}>
-                  <div className="member-list">
-                    {users
-                      .filter((person) => person.is_active || members[person.id]?.selected)
-                      .map((person) => {
-                        const required =
-                          view.members.some(
-                            (row) => row.user_id === person.id && row.paid_jpy > 0,
-                          ) ||
-                          view.transfers.some(
-                            (row) => row.from_user_id === person.id || row.to_user_id === person.id,
-                          );
-                        const row = members[person.id] || { selected: false, weight: '1' };
-                        return (
-                          <div className="member-row" key={person.id}>
-                            <label className="check-label">
-                              <input
-                                type="checkbox"
-                                aria-label={`${person.display_name}を精算に参加`}
-                                checked={row.selected}
-                                disabled={required}
-                                onChange={(e) => {
-                                  setMembers({
-                                    ...members,
-                                    [person.id]: { ...row, selected: e.target.checked },
-                                  });
-                                  setMemberDirty(true);
-                                }}
-                              />
-                              {person.display_name}
-                              {!person.is_active && '（無効）'}
-                            </label>
-                            <label>
-                              負担割合
-                              <input
-                                aria-label={`${person.display_name}の負担割合`}
-                                inputMode="decimal"
-                                disabled={!row.selected}
-                                value={row.weight}
-                                onChange={(e) => {
-                                  setMembers({
-                                    ...members,
-                                    [person.id]: { ...row, weight: e.target.value },
-                                  });
-                                  setMemberDirty(true);
-                                }}
-                              />
-                            </label>
-                            <span className="small muted">
-                              {row.selected && selectedWeight > 0
-                                ? `${((Number(row.weight) / selectedWeight) * 100).toFixed(1)}%`
-                                : '対象外'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                  </div>
-                  <p className="small muted">
-                    支払・送金記録がある参加者は除外できません。確定後は割合も固定します。
-                  </p>
-                  {user.is_admin && (
-                    <button type="submit" disabled={!memberDirty}>
-                      参加者・負担割合を保存
-                    </button>
-                  )}
-                </fieldset>
-              </form>
-            )}
-          </section>
         </>
-      )}
-      {(view || error) && (
-        <div className="settlement-actions">
-          <button disabled={busy} onClick={reloadPage}>
-            財布・負担割合を再読み込み
-          </button>
-        </div>
       )}
     </>
   );

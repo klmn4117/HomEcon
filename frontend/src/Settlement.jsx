@@ -94,9 +94,6 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
           ) : (
             view.issues.length === 0 && <p className="muted">精算の支払いはありません。</p>
           )}
-          {view.transfers.length > 0 && view.issues.length === 0 && (
-            <p className="small muted">記録済みの支払いを差し引いた金額です。</p>
-          )}
           {view.issues.length > 0 && (
             <div className="notice error" role="alert">
               {view.issues.map((issue) => (
