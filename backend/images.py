@@ -57,7 +57,7 @@ def store_image(data: bytes, directory: Path) -> str:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as image:
+            with Image.open(io.BytesIO(data), formats=tuple(FORMATS)) as image:
                 suffix = FORMATS.get(image.format)
                 if not suffix or image.width * image.height > MAX_PIXELS:
                     raise HTTPException(422, "JPEG・PNG・WebP、2000万画素以下にしてください")
