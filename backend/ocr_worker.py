@@ -20,6 +20,9 @@ def main():
     # absolute paths. Keep its model cache relative to the working directory.
     os.environ.setdefault("PADDLE_PDX_CACHE_HOME", "data/ocr-models")
     import numpy as np
+    from backend.ocr_cpu_windows import prefer_performance_cores
+
+    prefer_performance_cores(cpu_threads())
     from paddleocr import PaddleOCR
     from PIL import Image, ImageOps
 
