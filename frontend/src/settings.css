@@ -151,7 +151,7 @@
   }
 }
 
-.settings-editor h2[tabindex="-1"] {
+.form-scroll-target {
   scroll-margin-top: 1rem;
 }
 

@@ -5,6 +5,7 @@ import { yen } from './utils.js';
 import useSettingsGuard from './useSettingsGuard.js';
 
 export default function DeleteReceipt({
+  headingRef,
   receipt,
   dirty,
   onCancel,
@@ -35,7 +36,9 @@ export default function DeleteReceipt({
   }
   return (
     <section className="panel delete-panel" role="region" aria-label="レシート削除の確認">
-      <h2>このレシートを削除しますか？</h2>
+      <h2 className="form-scroll-target" ref={headingRef} tabIndex={-1}>
+        このレシートを削除しますか？
+      </h2>
       <dl className="delete-summary">
         <dt>対象</dt>
         <dd>

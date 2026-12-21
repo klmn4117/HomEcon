@@ -2,7 +2,7 @@ import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
-import useCreateFormScroll from './useCreateFormScroll.js';
+import useFormScroll from './useFormScroll.js';
 
 const empty = (sortOrder = 0) => ({
   name: '',
@@ -20,7 +20,7 @@ const ordered = (rows) =>
 export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   const [rows, setRows] = useState(null);
   const [editor, setEditor] = useState(null);
-  const [createHeading, revealCreateForm] = useCreateFormScroll();
+  const [formHeading, revealForm] = useFormScroll();
   const [form, setForm] = useState(() => empty());
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   function open(row) {
     if (!discard()) return;
     setEditor(row || 'create');
-    if (!row) revealCreateForm();
+    revealForm();
     const last = rows?.filter((row) => row.sort_order >= 0).at(-1);
     setForm(
       row
@@ -189,7 +189,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
       {editor && (
         <form className="panel settings-editor" onSubmit={submit}>
           <div className="section-heading">
-            <h2 ref={creating ? createHeading : null} tabIndex={creating ? -1 : undefined}>
+            <h2 className="form-scroll-target" ref={formHeading} tabIndex={-1}>
               {creating ? '新しいカテゴリ' : `${editor.name}のカテゴリ設定`}
             </h2>
           </div>

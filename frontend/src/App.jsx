@@ -1,4 +1,5 @@
 import Prose from './Prose';
+import useFormScroll from './useFormScroll.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api, getToken, setToken } from './api.js';
@@ -394,6 +395,7 @@ export default function App() {
   const [historyStatus, setHistoryStatus] = useState('');
   const [historyOffset, setHistoryOffset] = useState(0);
   const pendingScroll = useRef(0);
+  const [formHeading, revealForm] = useFormScroll();
   const [month, setMonth] = useState(currentMonth);
   const [filter, setFilter] = useState(null);
   const [receiptId, setReceiptId] = useState(null);
@@ -492,6 +494,7 @@ export default function App() {
     setReceiptId(null);
     setReviewDirty(false);
     setPage(target);
+    if (target === 'account') revealForm();
     changeHistoryFilter(null);
     setError('');
     setActionNotice('');
@@ -509,6 +512,7 @@ export default function App() {
     setActionNotice('');
     setReviewDirty(false);
     setReceiptId('manual');
+    revealForm();
     setPage('history');
     changeHistoryFilter(null);
   }
@@ -526,6 +530,7 @@ export default function App() {
     try {
       const row = await api('/receipts', { method: 'POST', body: form });
       setReceiptId(row.id);
+      revealForm();
       setReviewDirty(false);
       setPage('history');
       changeHistoryFilter(null);
@@ -621,7 +626,11 @@ export default function App() {
         </div>
       </header>
       <main className="main-content">
-        <h1 className={receiptId === null ? 'visually-hidden' : 'page-heading'}>
+        <h1
+          className={receiptId === null ? 'visually-hidden' : 'page-heading form-scroll-target'}
+          ref={receiptId === null ? null : formHeading}
+          tabIndex={receiptId === null ? undefined : -1}
+        >
           {receiptId !== null
             ? receiptId === 'manual'
               ? '画像なしで手入力'
@@ -688,6 +697,7 @@ export default function App() {
           />
         ) : page === 'account' ? (
           <PasswordSettings
+            headingRef={formHeading}
             onDirtyChange={setReviewDirty}
             onBusyChange={setScreenBusy}
             onChanged={() => {
@@ -736,7 +746,10 @@ export default function App() {
             <History
               filter={filter}
               refresh={refresh}
-              onOpen={setReceiptId}
+              onOpen={(id) => {
+                setReceiptId(id);
+                revealForm();
+              }}
               status={historyStatus}
               setStatus={setHistoryStatus}
               offset={historyOffset}

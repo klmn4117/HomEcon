@@ -5,6 +5,7 @@ import useSettingsGuard from './useSettingsGuard.js';
 
 export default function PasswordSettings({
   target,
+  headingRef,
   onChanged,
   onCancel,
   onDirtyChange,
@@ -51,7 +52,9 @@ export default function PasswordSettings({
   }
   return (
     <form className="panel settings-editor password-panel" onSubmit={submit}>
-      <h2>{target ? `${target.display_name}のパスワード再設定` : 'パスワードの変更'}</h2>
+      <h2 className="form-scroll-target" ref={headingRef} tabIndex={-1}>
+        {target ? `${target.display_name}のパスワード再設定` : 'パスワードの変更'}
+      </h2>
       {target && (
         <p className="muted small">
           {target.username}

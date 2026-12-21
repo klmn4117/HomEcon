@@ -1,4 +1,5 @@
 import Prose from './Prose';
+import useFormScroll from './useFormScroll.js';
 import React, { useEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api } from './api.js';
@@ -41,6 +42,8 @@ export default function Review({
   const [zoom, setZoom] = useState(false);
   const [reload, setReload] = useState(0);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteHeading, revealDelete] = useFormScroll();
+  const [newItemHeading, revealNewItem] = useFormScroll();
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
@@ -489,7 +492,10 @@ export default function Review({
                 disabled={
                   busy || processing || receipt.month_locked || !receipt.revision || deleteOpen
                 }
-                onClick={() => setDeleteOpen(true)}
+                onClick={() => {
+                  setDeleteOpen(true);
+                  revealDelete();
+                }}
               >
                 レシートを削除
               </button>
@@ -497,6 +503,7 @@ export default function Review({
           )}
           {deleteOpen && (
             <DeleteReceipt
+              headingRef={deleteHeading}
               receipt={receipt}
               dirty={dirty}
               onBusyChange={setBusy}
@@ -662,7 +669,13 @@ export default function Review({
                         {draft.items.map((item, index) => (
                           <div className="item-card" key={index}>
                             <div className="item-row-heading">
-                              <span className="small muted">明細 {index + 1}</span>
+                              <span
+                                className="small muted form-scroll-target"
+                                ref={index === draft.items.length - 1 ? newItemHeading : null}
+                                tabIndex={index === draft.items.length - 1 ? -1 : undefined}
+                              >
+                                明細 {index + 1}
+                              </span>
                               <button
                                 type="button"
                                 className="danger-text"
@@ -778,7 +791,10 @@ export default function Review({
                         type="button"
                         className="add-item"
                         disabled={draft.items.length >= 300}
-                        onClick={() => change('items', [...draft.items, emptyItem()])}
+                        onClick={() => {
+                          change('items', [...draft.items, emptyItem()]);
+                          revealNewItem();
+                        }}
                       >
                         ＋ 明細を追加
                       </button>
