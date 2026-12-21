@@ -98,10 +98,14 @@ export default function WalletSettings({
       !selected.length ||
       selected.some(
         ([, row]) =>
-          !/^\d+$/.test(row.weight) || Number(row.weight) <= 0 || Number(row.weight) > 1000000,
+          !/^\d+$/.test(row.weight) || Number(row.weight) > 1000000,
       )
     ) {
-      setError('参加者を1人以上選び、負担割合に1〜1,000,000の整数を入力してください。');
+      setError('参加者を1人以上選び、負担割合に0〜1,000,000の整数を入力してください。');
+      return;
+    }
+    if (!selected.some(([, row]) => Number(row.weight) > 0)) {
+      setError('負担割合が1以上の参加者を1人以上指定してください。');
       return;
     }
     setBusy(true);
@@ -175,7 +179,7 @@ export default function WalletSettings({
                 <fieldset disabled={busy || locked || !user.is_admin}>
                   {user.is_admin && !locked && (
                     <p className="small muted" id="wallet-weight-hint">
-                      均等割りは、参加者全員の負担割合に「1」を入力します。
+                      均等割りは全員に「1」。負担なしは「0」にすると、立替分だけ受け取れます。
                     </p>
                   )}
                   <div className="member-list">

@@ -206,7 +206,7 @@ class SettlementMember(Base):
     owed_jpy: Mapped[int] = mapped_column(Integer, default=0)
     net_jpy: Mapped[int] = mapped_column(Integer, default=0)
     __table_args__ = (
-        CheckConstraint("weight > 0"),
+        CheckConstraint("weight >= 0", name="ck_settlement_members_weight_nonnegative"),
         CheckConstraint("typeof(paid_jpy) = 'integer' AND paid_jpy >= 0"),
         CheckConstraint("typeof(owed_jpy) = 'integer' AND owed_jpy >= 0"),
         CheckConstraint("typeof(net_jpy) = 'integer' AND net_jpy = paid_jpy - owed_jpy"),

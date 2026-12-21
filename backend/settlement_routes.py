@@ -22,7 +22,7 @@ class Input(BaseModel):
 
 class MemberInput(Input):
     user_id: int = Field(strict=True, gt=0)
-    weight: Decimal = Field(gt=0, le=1000000, max_digits=13, decimal_places=6)
+    weight: Decimal = Field(ge=0, le=1000000, max_digits=13, decimal_places=6)
 
 
 class MembersChange(Input):
@@ -30,9 +30,11 @@ class MembersChange(Input):
     calculation_token: Token
 
     @model_validator(mode="after")
-    def unique_members(self):
+    def validate_members(self):
         if len({row.user_id for row in self.members}) != len(self.members):
             raise ValueError("参加者は重複できません")
+        if not any(row.weight > 0 for row in self.members):
+            raise ValueError("負担割合が1以上の参加者を1人以上指定してください")
         return self
 
 
