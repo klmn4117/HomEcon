@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import CalendarField from './CalendarField.jsx';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
 
@@ -157,7 +158,7 @@ export default function WalletSettings({
             </div>
             <label className="wallet-month-picker">
               負担割合の対象月
-              <input
+              <CalendarField
                 type="month"
                 min="0001-01"
                 max="9998-12"
@@ -264,7 +265,7 @@ export default function WalletSettings({
                   <div className="wallet-form">
                     <label>
                       切替月
-                      <input
+                      <CalendarField
                         aria-label="財布の切替月"
                         type="month"
                         min={wallet.next_month}

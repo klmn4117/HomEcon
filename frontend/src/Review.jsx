@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import CalendarField from './CalendarField.jsx';
 import { api } from './api.js';
 import DeleteReceipt from './DeleteReceipt.jsx';
 import { draftFrom, integer, itemDraft, prepare, yen } from './utils.js';
@@ -406,7 +407,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
               月の設定を確認できません。{context.error}
             </div>
           )}
-          <section className="panel receipt-delete-actions">
+          <section className="receipt-delete-actions">
             {processing && <p className="small muted">読み取り中は削除できません。</p>}
             <button
               type="button"
@@ -465,10 +466,10 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
                   </span>
                 </div>
                 <fieldset disabled={busy || processing || locked || deleteOpen}>
-                  <div className="form-grid">
+                  <div className="form-grid receipt-details-fields">
                     <label>
                       購入日
-                      <input
+                      <CalendarField
                         aria-label="購入日"
                         type="date"
                         min="0001-01-01"

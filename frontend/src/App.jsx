@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import CalendarField from './CalendarField.jsx';
 import { api, getToken, setToken } from './api.js';
 import { currentMonth, yen } from './utils.js';
 import Review from './Review.jsx';
+import ReceiptCamera from './ReceiptCamera.jsx';
 import Settlement from './Settlement.jsx';
 import AdminSettings from './AdminSettings.jsx';
 import PasswordSettings from './PasswordSettings.jsx';
@@ -278,27 +280,43 @@ function History({ filter, onOpen, refresh }) {
 function ReceiptUpload({ disabled, uploading, onUpload }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
-  const camera = useRef(null);
-  const picker = useRef(null);
+  const options = useRef(null);
+  const uploadMenu = useRef(null);
   const imageTypes = 'image/jpeg,image/png,image/webp';
 
-  function choose(input) {
+  const closePicker = useCallback(() => {
     setOpen(false);
-    trigger.current.focus();
-    input.current.click();
-  }
+    trigger.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const element = options.current;
+    element.addEventListener('cancel', closePicker);
+    return () => element.removeEventListener('cancel', closePicker);
+  }, [closePicker]);
+
+  useEffect(() => {
+    if (!open) return;
+    // A touch can blur the trigger before click, without focusing the tapped control.
+    function dismissOutside(event) {
+      if (!uploadMenu.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('focusin', dismissOutside);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('focusin', dismissOutside);
+    };
+  }, [open]);
 
   return (
     <div
+      ref={uploadMenu}
       className="receipt-upload"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') {
           event.stopPropagation();
-          setOpen(false);
-          trigger.current.focus();
+          closePicker();
         }
       }}
     >
@@ -316,32 +334,27 @@ function ReceiptUpload({ disabled, uploading, onUpload }) {
         {uploading ? '画像を登録中…' : '＋ レシートを登録'}
       </button>
       <div
+        ref={options}
         id="receipt-upload-options"
         className="receipt-upload-options"
         hidden={!open || disabled}
       >
-        <button onClick={() => choose(camera)}>カメラで撮る</button>
-        <button onClick={() => choose(picker)}>画像を選ぶ</button>
+        <ReceiptCamera closeMenu={closePicker} onPhoto={onUpload} />
+        <label className="receipt-upload-option">
+          <span>画像を選ぶ</span>
+          <input
+            type="file"
+            accept={imageTypes}
+            disabled={disabled}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              closePicker();
+              if (file) onUpload(file);
+            }}
+          />
+        </label>
       </div>
-      <input
-        ref={camera}
-        className="visually-hidden"
-        tabIndex={-1}
-        aria-label="レシートを撮影"
-        type="file"
-        accept={imageTypes}
-        capture="environment"
-        onChange={onUpload}
-      />
-      <input
-        ref={picker}
-        className="visually-hidden"
-        tabIndex={-1}
-        aria-label="レシート画像"
-        type="file"
-        accept={imageTypes}
-        onChange={onUpload}
-      />
     </div>
   );
 }
@@ -405,10 +418,7 @@ export default function App() {
     if (hasUnsavedChanges && !window.confirm('未保存の変更を破棄して月を切り替えますか？')) return;
     setMonth(next);
   }
-  async function upload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  async function upload(file) {
     if (reviewDirty && !window.confirm('別のレシートを登録します。未保存の変更は破棄されます。'))
       return;
     if (file.size > 10 * 1024 * 1024) {
@@ -530,7 +540,7 @@ export default function App() {
           <div className="dashboard-toolbar">
             <label className="month-picker">
               表示月
-              <input
+              <CalendarField
                 aria-label="表示月"
                 disabled={screenBusy}
                 type="month"
