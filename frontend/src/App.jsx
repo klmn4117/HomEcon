@@ -1,6 +1,6 @@
 import Prose from './Prose';
 import useFormScroll from './useFormScroll.js';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api, getToken, setToken } from './api.js';
 import { currentMonth, yen } from './utils.js';
@@ -395,6 +395,21 @@ export default function App() {
   const [historyStatus, setHistoryStatus] = useState('');
   const [historyOffset, setHistoryOffset] = useState(0);
   const pendingScroll = useRef(0);
+  const navigation = useRef(null);
+  const showNavigation = !starting && Boolean(user);
+  useLayoutEffect(() => {
+    const bar = navigation.current;
+    if (!showNavigation || !bar) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--app-nav-height', bar.offsetHeight + 'px');
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(bar);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty('--app-nav-height');
+    };
+  }, [showNavigation]);
   const [formHeading, revealForm] = useFormScroll();
   const [month, setMonth] = useState(currentMonth);
   const [filter, setFilter] = useState(null);
@@ -495,6 +510,9 @@ export default function App() {
     setReviewDirty(false);
     setPage(target);
     if (target === 'account') revealForm();
+    else if ((target !== page || receiptId !== null) && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
     changeHistoryFilter(null);
     setError('');
     setActionNotice('');
@@ -590,41 +608,43 @@ export default function App() {
               ログアウト
             </button>
           </div>
-          <div className="header-navigation">
-            <nav aria-label="メインメニュー">
-              <button
-                className={page === 'dashboard' ? 'active' : ''}
-                disabled={screenBusy}
-                onClick={() => navigate('dashboard')}
-              >
-                月次集計
-              </button>
-              <button
-                className={page === 'history' ? 'active' : ''}
-                disabled={screenBusy}
-                onClick={() => navigate('history')}
-              >
-                レシート
-              </button>
-              <button
-                className={page === 'settings' ? 'active' : ''}
-                disabled={screenBusy}
-                onClick={() => navigate('settings')}
-              >
-                設定
-              </button>
-            </nav>
-            <div className="header-receipt-action">
-              <ReceiptUpload
-                disabled={uploading || screenBusy}
-                uploading={uploading}
-                onUpload={upload}
-                onManual={startManual}
-              />
-            </div>
-          </div>
         </div>
       </header>
+      <div className="app-navigation" ref={navigation}>
+        <div className="header-inner header-navigation">
+          <nav aria-label="メインメニュー">
+            <button
+              className={page === 'dashboard' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('dashboard')}
+            >
+              月次集計
+            </button>
+            <button
+              className={page === 'history' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('history')}
+            >
+              レシート
+            </button>
+            <button
+              className={page === 'settings' ? 'active' : ''}
+              disabled={screenBusy}
+              onClick={() => navigate('settings')}
+            >
+              設定
+            </button>
+          </nav>
+          <div className="header-receipt-action">
+            <ReceiptUpload
+              disabled={uploading || screenBusy}
+              uploading={uploading}
+              onUpload={upload}
+              onManual={startManual}
+            />
+          </div>
+        </div>
+      </div>
       <main className="main-content">
         <h1
           className={receiptId === null ? 'visually-hidden' : 'page-heading form-scroll-target'}
