@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
@@ -125,12 +126,12 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
     <>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
         </div>
       )}
       {notice && (
         <div className="notice success" role="status">
-          {notice}
+          <Prose>{notice}</Prose>
         </div>
       )}
       <section className="panel management-panel">
@@ -218,21 +219,10 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                   required
                 />
                 <span id="category-sort-hint" className="small muted">
-                  0から小さい順に表示します。−1は最後、−2は最後から2番目です。
+                  <Prose>0から昇順に表示。負の値は末尾からの位置を指定(－1で末尾)。</Prose>
                 </span>
               </label>
             </div>
-            <label className="check-label settings-checks">
-              <input
-                type="checkbox"
-                checked={form.include_in_settlement}
-                onChange={(e) => change('include_in_settlement', e.target.checked)}
-              />
-              家計に計上する
-            </label>
-            <p className="small muted">
-              オフにすると個人支出になり、共同支出と立替精算から外れます。確定済みの精算額は変わりません。
-            </p>
             {!creating && (
               <label className="check-label settings-checks">
                 <input
@@ -246,9 +236,23 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
             )}
             {!creating && (
               <p className="small muted">
-                無効にしても履歴は残ります。名称変更は過去の集計にも反映されます。
+                <Prose>無効にしても履歴は残ります。名称変更は過去の集計にも反映されます。</Prose>
               </p>
             )}
+            <div className="category-save-policy">
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  aria-describedby="category-household-hint"
+                  checked={form.include_in_settlement}
+                  onChange={(e) => change('include_in_settlement', e.target.checked)}
+                />
+                家計に計上する
+              </label>
+              <p id="category-household-hint" className="small muted">
+                オフにするとこのカテゴリは個人支出。
+              </p>
+            </div>
             <div className="save-actions">
               <button type="button" onClick={close}>
                 キャンセル

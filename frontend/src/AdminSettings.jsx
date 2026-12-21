@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import UsersSettings from './UsersSettings.jsx';
@@ -85,7 +86,7 @@ export default function AdminSettings({
   if (error)
     return (
       <div className="notice error" role="alert">
-        {error}
+        <Prose>{error}</Prose>
       </div>
     );
   if (!verifiedProfile || verifiedProfile.id !== user.id)

@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
@@ -64,7 +65,7 @@ export default function PasswordSettings({
       </p>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
         </div>
       )}
       <fieldset disabled={busy}>

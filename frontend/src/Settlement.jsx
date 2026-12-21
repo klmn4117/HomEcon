@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { yen } from './utils.js';
@@ -58,7 +59,7 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
       </div>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
           <button
             disabled={busy}
             onClick={() => {
@@ -74,7 +75,7 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
       )}
       {notice && (
         <p className="notice success" role="status">
-          {notice}
+          <Prose>{notice}</Prose>
         </p>
       )}
       {!view && !error && <p role="status">精算額を読み込んでいます…</p>}
@@ -97,17 +98,24 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
           {view.issues.length > 0 && (
             <div className="notice error" role="alert">
               {view.issues.map((issue) => (
-                <p key={issue}>{issue}</p>
+                <p key={issue}>
+                  <Prose>{issue}</Prose>
+                </p>
               ))}
             </div>
           )}
           {!locked && view.confirmation_blockers.length > 0 && (
-            <p className="small muted">{view.confirmation_blockers.join(' / ')}</p>
+            <p className="small muted">
+              <Prose>
+                {view.confirmation_blockers
+                  .map((reason) => reason.replace(/^(この月に確認待ちのレシートが\d+件あります)$/, '$1。'))
+                  .join(' / ')}
+              </Prose>
+            </p>
           )}
           {view.undated_receipt_count > 0 && (
             <p className="small muted">
-              購入日が未入力のレシートが{view.undated_receipt_count}
-              件あります。対象月の記録か確認してください。
+              <Prose>{`購入日が未入力のレシートが${view.undated_receipt_count}件あります。対象月の記録か確認してください。`}</Prose>
             </p>
           )}
           {user.is_admin && (

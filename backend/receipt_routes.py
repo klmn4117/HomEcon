@@ -128,23 +128,36 @@ def save_ocr(engine, receipt_id: int, data: ReceiptData, deadline: float):
         if receipt is None or receipt.status != "draft" or receipt.ocr_status != "processing":
             return
         # OCR suggestions may target a closed month; keep as a draft for correction.
-        receipt.purchase_date, receipt.store_name = data.date, data.store
-        receipt.total_jpy = data.total_jpy
-        receipt.summary_label = (
-            DINING_ITEM_NAME if data.detail_items is not None else SUMMARY_ITEM_NAME
+        # A retry must not replace values that the user may already have corrected.
+        has_items = bool(items_for(db, receipt_id))
+        preserve_layout = (
+            has_items or receipt.entry_mode is not None or receipt.summary_category_id is not None
         )
-        receipt.summary_category_id = suggest_store_category(db, data.store)
-        if data.detail_items is not None and receipt.summary_category_id is None:
-            receipt.summary_category_id = db.scalar(
-                select(Category.id).where(
-                    Category.name == DINING_ITEM_NAME, Category.is_active.is_(True)
-                )
+        if receipt.purchase_date is None:
+            receipt.purchase_date = data.date
+        if not receipt.store_name:
+            receipt.store_name = data.store
+        if receipt.total_jpy is None:
+            receipt.total_jpy = data.total_jpy
+        if not preserve_layout:
+            receipt.summary_label = (
+                DINING_ITEM_NAME if data.detail_items is not None else SUMMARY_ITEM_NAME
             )
-        detailed = data.detail_items if data.detail_items is not None else data.items
+        if not preserve_layout and receipt.summary_category_id is None:
+            receipt.summary_category_id = suggest_store_category(db, receipt.store_name)
+            if data.detail_items is not None and receipt.summary_category_id is None:
+                receipt.summary_category_id = db.scalar(
+                    select(Category.id).where(
+                        Category.name == DINING_ITEM_NAME, Category.is_active.is_(True)
+                    )
+                )
+        detailed = [] if has_items else (
+            data.detail_items if data.detail_items is not None else data.items
+        )
         for index, item in enumerate(detailed, start=1):
             values = item.model_dump()
             values["category_id"] = (
-                suggest_category(db, item.name, data.store) if item.kind == "product" else None
+                suggest_category(db, item.name, receipt.store_name) if item.kind == "product" else None
             )
             db.add(ReceiptItem(receipt_id=receipt.id, line_no=index, **values))
         receipt.ocr_status = "review"
@@ -409,19 +422,29 @@ def confirm(receipt_id: int, body: Confirmation, db: DB, user: CurrentUser):
 
 
 @router.post("/{receipt_id}/ocr/retry", status_code=202)
-def retry(receipt_id: int, request: Request, db: DB, user: CurrentUser, tasks: BackgroundTasks):
+def retry(
+    receipt_id: int,
+    request: Request,
+    db: DB,
+    user: CurrentUser,
+    tasks: BackgroundTasks,
+    expected_revision: str | None = Query(default=None, pattern=r"^[0-9a-f]{64}$"),
+):
     receipt = get_receipt(db, receipt_id)
-    ensure_unlocked(db, receipt.purchase_date)
-    if receipt.status != "draft" or receipt.ocr_status != "failed":
-        raise HTTPException(409, "OCR失敗の未確定レシートだけ再試行できます")
-    if (
-        items_for(db, receipt_id)
-        or receipt.store_name
-        or receipt.purchase_date
-        or receipt.total_jpy is not None
-    ):
-        raise HTTPException(409, "手動修正済みです。再試行する場合は修正内容を空にしてください")
+    if receipt.status != "draft":
+        raise HTTPException(409, "未確定のレシートだけ再試行できます")
+    ensure_idle(receipt)
+    if expected_revision is not None and view(db, receipt).revision != expected_revision:
+        raise HTTPException(409, "レシートが更新されています。最新情報を読み直してください")
     image_path(request.app.state.image_directory, receipt.image_path)
+    db.execute(delete(ReceiptItem).where(ReceiptItem.receipt_id == receipt_id))
+    receipt.purchase_date = None
+    receipt.store_name = None
+    receipt.total_jpy = None
+    receipt.entry_mode = None
+    receipt.summary_label = SUMMARY_ITEM_NAME
+    receipt.summary_category_id = None
+    receipt.detail_candidates = None
     receipt.ocr_status = "pending"
     receipt.ocr_provider = request.app.state.ocr_provider.name
     commit(db)

@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -142,9 +143,15 @@ export default function ReceiptCamera({ closeMenu, onPhoto }) {
             hidden={status === 'error'}
           />
           {status === 'opening' && (
-            <p role="status">カメラを起動しています。許可を求められたら許可してください。</p>
+            <p role="status">
+              <Prose>カメラを起動しています。許可を求められたら許可してください。</Prose>
+            </p>
           )}
-          {status === 'error' && <p role="alert">{message}</p>}
+          {status === 'error' && (
+            <p role="alert">
+              <Prose>{message}</Prose>
+            </p>
+          )}
           <div className="receipt-camera-actions">
             <button
               type="button"

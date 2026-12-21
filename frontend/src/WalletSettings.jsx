@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api } from './api.js';
@@ -139,12 +140,12 @@ export default function WalletSettings({
     <>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
         </div>
       )}
       {notice && (
         <div className="notice success" role="status">
-          {notice}
+          <Prose>{notice}</Prose>
         </div>
       )}
       {!view && !error && (
@@ -179,7 +180,9 @@ export default function WalletSettings({
                 <fieldset disabled={busy || locked || !user.is_admin}>
                   {user.is_admin && !locked && (
                     <p className="small muted" id="wallet-weight-hint">
-                      均等割りは全員に「1」。負担なしは「0」にすると、立替分だけ受け取れます。
+                      <Prose>
+                        均等割りは全員に「1」。負担なしは「0」にすると、立替分だけ受け取れます。
+                      </Prose>
                     </p>
                   )}
                   <div className="member-list">

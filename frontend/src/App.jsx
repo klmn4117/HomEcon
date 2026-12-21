@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api, getToken, setToken } from './api.js';
@@ -23,7 +24,7 @@ function ErrorBox({ children }) {
   return (
     children && (
       <div className="notice error" role="alert">
-        {children}
+        <Prose>{children}</Prose>
       </div>
     )
   );
@@ -57,7 +58,7 @@ function Login({ onLogin, notice }) {
         <h1>おかえりなさい。</h1>
         {notice && (
           <div className="notice success" role="status">
-            {notice}
+            <Prose>{notice}</Prose>
           </div>
         )}
         <form onSubmit={submit}>
@@ -130,7 +131,7 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
       )}
       <section className="panel category-panel">
         <div className="section-heading">
-          <h2>カテゴリ別支出</h2>
+          <h2>カテゴリごとの支出</h2>
         </div>
         {report.categories.length === 0 ? (
           <div className="empty">
@@ -163,7 +164,7 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
         </div>
       </section>
       <section className="panel">
-        <h2>支払者別の支出</h2>
+        <h2>支払者ごとの支出</h2>
         {report.wallet_mode === 'single' && <p className="small muted">個人支出のみ</p>}
         {report.payments.map((row) => (
           <PaymentRow
@@ -652,7 +653,7 @@ export default function App() {
         <ErrorBox>{error}</ErrorBox>
         {actionNotice && (
           <div className="notice success" role="status">
-            {actionNotice}
+            <Prose>{actionNotice}</Prose>
           </div>
         )}
         {receiptId !== null ? (

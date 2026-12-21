@@ -16,6 +16,18 @@
 }
 body {
   margin: 0;
+  line-break: strict;
+}
+p {
+  word-break: auto-phrase;
+}
+/* Keep clauses together when they fit; only wrap inside an oversized clause. */
+.prose-clause {
+  display: inline-block;
+  max-inline-size: 100%;
+  word-break: normal;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
 }
 button,
 input,
@@ -556,6 +568,9 @@ h2 {
   background: #fff1ef;
   color: #943d33;
   border-color: #efd0cb;
+}
+.confirmation-warning {
+  color: #943d33;
 }
 .notice.success {
   background: #ebf4ee;

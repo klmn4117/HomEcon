@@ -177,7 +177,7 @@ def create_app(
             finally:
                 app.state.engine.dispose()
 
-    app = FastAPI(title="うち勘定", version="1.2.0", lifespan=lifespan)
+    app = FastAPI(title="うち勘定", version="1.2.1", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):

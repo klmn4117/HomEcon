@@ -82,25 +82,75 @@ class PriceGlyphs:
     edges: tuple[tuple[float, float], ...]
 
 
-def group_lines(texts, boxes, price_glyphs=None) -> list[str]:
-    """Join text and price boxes on the same visual row before parsing."""
-    rows = []
-    tokens = (
+def estimate_row_slope(polygons) -> float:
+    """Estimate a common text baseline from reliable, wide OCR polygons."""
+    slopes = []
+    for corners in polygons:
+        if len(corners) != 4:
+            continue
+        upper_left, upper_right, lower_right, lower_left = corners
+        dx = (upper_right[0] - upper_left[0] + lower_right[0] - lower_left[0]) / 2
+        dy = (upper_right[1] - upper_left[1] + lower_right[1] - lower_left[1]) / 2
+        height = max(lower_left[1] - upper_left[1], lower_right[1] - upper_right[1], 1)
+        if dx < max(30, 1.8 * height):
+            continue
+        slope = float(dy / dx)
+        if abs(slope) <= 0.22:
+            slopes.append(slope)
+    if len(slopes) < 3:
+        return 0.0
+    center = median(slopes)
+    consistent = [slope for slope in slopes if abs(slope - center) <= 0.025]
+    if len(consistent) < max(3, len(slopes) * 0.65):
+        return 0.0
+    return median(consistent)
+
+
+@dataclass
+class VisualRow:
+    centers: list[float]
+    heights: list[float]
+    tokens: list[tuple[float, float, str, PriceGlyphs | None]]
+
+    @property
+    def center(self) -> float:
+        return median(self.centers)
+
+    @property
+    def height(self) -> float:
+        return median(self.heights)
+
+
+def group_lines(texts, boxes, price_glyphs=None, *, row_slope: float = 0.0) -> list[str]:
+    """Join OCR tokens by their centers on the same deskewed baseline."""
+    raw = (
         ((value, box, None) for value, box in zip(texts, boxes, strict=True))
         if price_glyphs is None
         else zip(texts, boxes, price_glyphs, strict=True)
     )
-    for value, box, glyphs in sorted(tokens, key=lambda token: token[1][1]):
+    tokens = []
+    for value, box, glyphs in raw:
         x1, y1, x2, y2 = map(float, box)
-        center, height = (y1 + y2) / 2, max(y2 - y1, 1)
-        row = next(
-            (row for row in rows if abs(row[0] - center) <= min(row[1], height) * 0.45), None
-        )
-        if row is None:
-            row = [center, height, []]
-            rows.append(row)
-        row[2].append((x1, x2, str(value), glyphs))
-    ordered = [sorted(row[2], key=lambda token: token[:3]) for row in rows]
+        center = (y1 + y2) / 2 - row_slope * (x1 + x2) / 2
+        # A long tilted box is taller than the characters. Don't let its
+        # axis-aligned bounding box swallow the neighboring printed row.
+        height = max(y2 - y1 - abs(row_slope) * (x2 - x1), 1)
+        tokens.append((center, height, (x1, x2, str(value), glyphs)))
+    rows: list[VisualRow] = []
+    for center, height, token in sorted(tokens, key=lambda value: value[0]):
+        matches = [
+            (abs(row.center - center), row)
+            for row in rows
+            if abs(row.center - center) <= min(row.height, height) * 0.45
+        ]
+        if matches:
+            row = min(matches, key=lambda match: match[0])[1]
+            row.centers.append(center)
+            row.heights.append(height)
+            row.tokens.append(token)
+        else:
+            rows.append(VisualRow([center], [height], [token]))
+    ordered = [sorted(row.tokens, key=lambda token: token[:3]) for row in rows]
     return apply_price_column(
         [[token[:3] for token in row] for row in ordered],
         [[token[3] for token in row] for row in ordered],
@@ -117,9 +167,7 @@ TABLE_SERVICE = re.compile(r"卓番|テーブル番号")
 RETAIL_HEADER = re.compile(r"スーパー|コンビニ|ドラッグストア|百貨店")
 DATE_PATTERN = re.compile(r"(20\d{2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?")
 TOTAL_LABEL = r"(?:(?:お買上げ?|税込|総)?合\s*[計计]|合\s*十)"
-PAYMENT_LABEL = (
-    r"(?:クレジット(?:カード)?|(?:カード|電子マネー|QUICPay|現金)(?:支払|払い)?|PayPay)"
-)
+PAYMENT_LABEL = r"(?:クレジット(?:カード)?|(?:カード|電子マネー|QUICPay|現金)(?:支払|払い)?|PayPay)"
 TOTAL_LINE = re.compile(rf"^(?P<label>{TOTAL_LABEL})(?![^\d\s:¥\\])", re.I)
 SETTLEMENT_TOTAL_LINE = re.compile(r"^決済\s*合\s*[計计](?![^\d\s:¥\\])")
 PAYMENT_LINE = re.compile(rf"^{PAYMENT_LABEL}(?![^\d\s:¥\\])", re.I)
@@ -143,6 +191,50 @@ def line_amount(pattern: re.Pattern[str], line: str) -> tuple[int, bool] | None:
     return int(digits), certain
 
 
+def corroborated_row_slope(texts, boxes) -> float | None:
+    """Align separated total and payment labels to two matching printed prices."""
+    anchors = {"total": [], "payment": []}
+    prices = []
+    for index, (text, box) in enumerate(zip(texts, boxes, strict=True)):
+        label = unicodedata.normalize("NFKC", text).strip()
+        x1, y1, x2, y2 = map(float, box)
+        center = ((x1 + x2) / 2, (y1 + y2) / 2)
+        if TOTAL_LINE.fullmatch(label):
+            anchors["total"].append(center)
+        elif PAYMENT_LINE.fullmatch(label):
+            anchors["payment"].append(center)
+        elif label.startswith("¥"):
+            parsed = line_amount(TOTAL_LINE, f"合計 {label}")
+            if parsed and parsed[1]:
+                prices.append((index, *center, parsed[0]))
+
+    slopes = []
+    for total in anchors["total"]:
+        for payment in anchors["payment"]:
+            separation = payment[1] - total[1]
+            if separation <= 0:
+                continue
+            for i, tx, ty, amount in prices:
+                total_dx = tx - total[0]
+                if total_dx <= 0 or abs(ty - total[1]) > 0.22 * total_dx:
+                    continue
+                first = (ty - total[1]) / total_dx
+                for j, px, py, paid in prices:
+                    if i == j or paid != amount or abs(px - tx) > 0.10 * total_dx:
+                        continue
+                    if abs((py - ty) - separation) > max(3, 0.30 * separation):
+                        continue
+                    payment_dx = px - payment[0]
+                    if payment_dx <= 0:
+                        continue
+                    second = (py - payment[1]) / payment_dx
+                    if abs(first - second) <= 0.022:
+                        slopes.append((first + second) / 2)
+    if not slopes or max(slopes) - min(slopes) > 0.025:
+        return None
+    return median(slopes)
+
+
 def recognized_total(lines: list[str]) -> int | None:
     totals, uncertain, payments, settlements = set(), set(), set(), set()
     for line in lines:
@@ -160,11 +252,41 @@ def recognized_total(lines: list[str]) -> int | None:
     return None
 
 
-SUBTOTAL_LINE = re.compile(r"^(?:税抜)?小計(?=[\s:¥0-9]|$)")
+SUBTOTAL_LINE = re.compile(r"^(?:税抜\s*)?小\s*[計计](?=[\s:¥0-9]|$)")
+# 小十 is an observed OCR substitution. Require the printed item count so a
+# product name that happens to start with those characters is not a subtotal.
+OCR_SUBTOTAL_LINE = re.compile(r"^(?:税抜\s*)?小\s*十\s*[0-9]{1,3}\s*点(?=[\s:¥0-9]|$)")
+# Reading a subtotal amount also needs the printed item count. The label
+# can contain the same OCR substitution used when excluding summary rows.
+SUBTOTAL_AMOUNT_LABEL = re.compile(
+    r"^(?:税抜\s*)?小\s*[計计十]\s*(?P<count>[0-9]{1,3})\s*点"
+)
+TAX_BREAKDOWN_LABEL = re.compile(
+    r"(?:(?:(?:内|外)?(?:消費)?税(?:額|等)?)?"
+    r"[0-9]{1,2}(?:\.[0-9]+)?%(?:対象(?:額|税額)?|課税(?:対象)?|内税|外税|税額|消費税)?"
+    r"(?:[0-9]{1,3}点)?|(?:内|外)?(?:消費)?税(?:額|等)?)"
+)
+CHECKOUT_LABEL = re.compile(
+    r"(?:お)?(?:預り|預かり|釣り|釣銭|現金(?:支払|払い)?|クレジット(?:カード)?|"
+    r"ポイント(?:利用|支払|残高|加算)?|点数|残高)(?:金額|額)?"
+)
+
+
+def is_subtotal_line(line: str) -> bool:
+    return bool(SUBTOTAL_LINE.match(line) or OCR_SUBTOTAL_LINE.match(line))
+
+
+def is_summary_label(label: str) -> bool:
+    compact = "".join(label.split()).strip("()[]:：")
+    return bool(TAX_BREAKDOWN_LABEL.fullmatch(compact) or CHECKOUT_LABEL.fullmatch(compact))
+
+
 PRICE_BOX = re.compile(r"^¥\s*(?P<digits>[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*(?P<code>[A-Z])?$")
+FLAGGED_ITEM_LINE = re.compile(
+    r"^(?P<name>.+?)\s*¥\s*(?P<amount>[0-9]+(?:,[0-9]{3})*)\s*[A-Z]\s*[*※]?$"
+)
 TAX_INCLUDED_PRICE = re.compile(r"(¥\s*[0-9][0-9,]*)\s*内$")
 STORE_CONTACT = re.compile(r"^(?P<store>[^\d¥:]{2,80}店)\s+(?:TEL|電話)", re.I)
-QUANTITY_COUNT = re.compile(r"\b([0-9]{1,3})\s*点(?=\s|¥|$)")
 SEIYU_DEPARTMENT_PREFIX = re.compile(r"^(?:※\s*)?[0-9]{2}(?:\s+(?=\w)|(?=[^\W\d_]))")
 
 
@@ -197,82 +319,87 @@ def digit_tolerance(glyphs: PriceGlyphs, end: int) -> float:
     return max(2, 0.55 * median(right - left for left, right in glyphs.edges[1:end]))
 
 
+@dataclass(frozen=True)
+class PriceColumn:
+    total_right: float
+    total_y: float
+    slope: float
+
+    def right_at(self, y: float) -> float:
+        return self.total_right + self.slope * (y - self.total_y)
+
+
+def price_column(
+    total: PriceGlyphs | None, total_right: float, subtotal: PriceGlyphs | None
+) -> PriceColumn | None:
+    if total is None or not total.edges or subtotal is None or not subtotal.edges:
+        return None
+    distance = total.y - subtotal.y
+    if distance <= 0:
+        return None
+    # Start at the printed total and use the subtotal only to estimate drift.
+    # A majority of detached or fused tax codes must not move the column.
+    slope = (total_right - subtotal.edges[-1][1]) / distance
+    if abs(slope) > 0.25:
+        return None
+    return PriceColumn(total_right, total.y, slope)
+
+
+def amount_before_suffix(value: str, glyphs: PriceGlyphs, boundary: float) -> int | None:
+    tolerance = digit_tolerance(glyphs, digit_end(value))
+    candidates = [
+        index
+        for index in range(2, len(value))
+        if value[index - 1].isdigit()
+        and abs(glyphs.edges[index - 1][1] - boundary) <= tolerance
+        and glyphs.edges[index][0] >= boundary - tolerance / 2
+        and all(
+            (left + right) / 2 > boundary + tolerance
+            for left, right in glyphs.edges[index:]
+        )
+    ]
+    return receipt_price(value[:candidates[0]]) if len(candidates) == 1 else None
+
+
 def aligned_amounts(
-    items: list[ColumnItem],
-    total_glyphs: PriceGlyphs | None,
-    total_right: float,
-    subtotal_glyphs: PriceGlyphs | None,
-    subtotal: int,
+    items: list[ColumnItem], column: PriceColumn, subtotal: int
 ) -> dict[int, int] | None:
     """Accept a trim only when it is supported by the print and reconciles the subtotal."""
-    if (
-        total_glyphs is None
-        or subtotal_glyphs is None
-        or not subtotal_glyphs.edges
-        or total_glyphs.y <= subtotal_glyphs.y
-    ):
-        return None
-    total_x = total_glyphs.edges[-1][1] if total_glyphs.edges else total_right
-    subtotal_x = subtotal_glyphs.edges[-1][1]
-    subtotal_tolerance = digit_tolerance(subtotal_glyphs, len(subtotal_glyphs.edges))
-    known = []
-    for item in items:
-        end = digit_end(item.value)
-        if item.glyphs is not None and end:
-            known.append((item, end, item.glyphs.edges[end - 1][1]))
-    # A recognized nonnumeric suffix exposes the last digit even on a slanted receipt.
-    slopes = [
-        (x - subtotal_x) / (item.glyphs.y - subtotal_glyphs.y)
-        for item, end, x in known
-        if end < len(item.value) and item.glyphs.y < subtotal_glyphs.y
-    ]
-    slope = (
-        median(slopes)
-        if slopes
-        else (total_x - subtotal_x) / (total_glyphs.y - subtotal_glyphs.y)
-    )
-
-    def column(y):
-        return subtotal_x + slope * (y - subtotal_glyphs.y)
-
-    # The total may use a larger font, and glyphs such as 1 have side bearings.
-    if abs(column(total_glyphs.y) - total_x) > 2 * subtotal_tolerance:
-        return None
-    agreeing_rows = sum(
-        abs(column(item.glyphs.y) - x) <= digit_tolerance(item.glyphs, end)
-        for item, end, x in known
-    )
-    if agreeing_rows < 2:
-        return None
+    agreeing_rows = 0
     corrections = {}
     amounts = []
     for item in items:
         amount = item.amount
         glyphs = item.glyphs
         if glyphs is not None:
-            boundary = column(glyphs.y)
+            boundary = column.right_at(glyphs.y)
             end = digit_end(item.value)
-            tolerance = digit_tolerance(glyphs, end)
-            candidates = [
-                index
-                for index in range(2, len(item.value))
-                if item.value[index - 1].isdigit()
-                and abs(glyphs.edges[index - 1][1] - boundary) <= tolerance
-                and glyphs.edges[index][0] >= boundary - tolerance / 2
-                and all(
-                    (left + right) / 2 > boundary + tolerance
-                    for left, right in glyphs.edges[index:]
-                )
-            ]
-            if len(candidates) == 1:
-                trimmed = receipt_price(item.value[:candidates[0]])
-                if trimmed is not None and trimmed != amount:
-                    amount = trimmed
-                    corrections[item.row] = amount
+            trimmed = amount_before_suffix(item.value, glyphs, boundary)
+            if trimmed is not None and trimmed != amount:
+                amount = trimmed
+                corrections[item.row] = amount
+            elif abs(glyphs.edges[end - 1][1] - boundary) <= digit_tolerance(glyphs, end):
+                agreeing_rows += 1
         if amount is None:
             return None
         amounts.append(amount)
-    return corrections if corrections and sum(amounts) == subtotal else None
+
+    # A short receipt can have one clean anchor and one geometrically supported trim.
+    if not agreeing_rows or not corrections or sum(amounts) != subtotal:
+        return None
+    return corrections
+
+
+def price_digit_right(value: str, left: float, right: float, glyphs: PriceGlyphs | None) -> float:
+    compact = "".join(unicodedata.normalize("NFKC", value).split())
+    end = digit_end(compact)
+    if glyphs is not None and end and len(glyphs.edges) == len(compact):
+        return glyphs.edges[end - 1][1]
+    # Without glyph positions, apply a one-character bound only to an
+    # explicit letter suffix. Inferred suffix digits still require geometry.
+    if end and PRICE_BOX.fullmatch(compact) and re.search(r"[A-Z]$", compact):
+        return right - (right - left) / len(compact)
+    return right
 
 
 def apply_price_column(rows, glyph_rows=None) -> list[str]:
@@ -296,23 +423,42 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
 
     # The total is often set in a larger font. Allow modest offsets, while rejecting
     # a central amount such as the old price printed beside a markdown.
+    total_glyphs = glyph_rows[total_row][-1] if glyph_rows is not None else None
+    total_right = price_digit_right(token, left, right, total_glyphs)
     tolerance = 1.5 * (right - left) / max(len(token.strip()), 1)
     subtotal_row = next(
-        (index for index, line in enumerate(normalized[:total_row]) if SUBTOTAL_LINE.match(line)),
+        (index for index, line in enumerate(normalized[:total_row]) if is_subtotal_line(line)),
         total_row,
     )
+    subtotal = None
+    count = None
+    column = None
+    if glyph_rows is not None and subtotal_row < total_row:
+        subtotal_text = normalized[subtotal_row]
+        subtotal = line_amount(SUBTOTAL_AMOUNT_LABEL, subtotal_text)
+        subtotal_label = SUBTOTAL_AMOUNT_LABEL.match(subtotal_text)
+        if subtotal is not None and subtotal_label is not None:
+            count = int(subtotal_label["count"])
+            column = price_column(total_glyphs, total_right, glyph_rows[subtotal_row][-1])
+
     items = []
     merged_labels = {}
     for index, row in enumerate(rows[:subtotal_row]):
         if len(row) < 2:
             continue
         left_parts = row[:-1]
-        value = unicodedata.normalize("NFKC", row[-1][2]).strip()
+        price_left, price_right, raw = row[-1]
+        value = unicodedata.normalize("NFKC", raw).strip()
         glyphs = glyph_rows[index][-1] if glyph_rows is not None else None
-        amount_right = row[-1][1]
+        reference = glyphs
+        amount_right = price_digit_right(value, price_left, price_right, glyphs)
         detached_code = bool(re.fullmatch(r"[A-Z]", value))
-        if detached_code and len(row) >= 3 and row[-1][0] - row[-2][1] <= tolerance:
-            value = unicodedata.normalize("NFKC", row[-2][2]).strip() + value
+        if detached_code and len(row) >= 3 and price_left - row[-2][1] <= tolerance:
+            number_left, number_right, number = row[-2]
+            number_glyphs = glyph_rows[index][-2] if glyph_rows is not None else None
+            reference = number_glyphs
+            amount_right = price_digit_right(number, number_left, number_right, number_glyphs)
+            value = unicodedata.normalize("NFKC", number).strip() + value
             left_parts = row[:-2]
             glyphs = None
         price = PRICE_BOX.fullmatch(value)
@@ -320,9 +466,25 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
         compact = "".join(value.split())
         if glyphs is not None and (len(compact) != len(glyphs.edges) or not digit_end(compact)):
             glyphs = None
-        if (amount is None and glyphs is None) or abs(amount_right - right) > tolerance:
+        boundary = (
+            column.right_at(reference.y) if column is not None and reference is not None else total_right
+        )
+        suffix_candidate = (
+            column is not None
+            and glyphs is not None
+            and amount_before_suffix(compact, glyphs, boundary) is not None
+        )
+        if abs(amount_right - boundary) > tolerance and not suffix_candidate:
+            # Don't let the text-only tax-suffix fallback reintroduce a price
+            # that geometry placed in a different column.
+            if price is not None and price["code"] and glyphs is not None:
+                lines[index] = ""
+            continue
+        if amount is None and glyphs is None:
             continue
         label = " ".join(text for _, _, text in left_parts)
+        if is_summary_label(label) or is_subtotal_line(label):
+            continue
         previous_is_priced = items and items[-1].row == index - 1
         if (
             normalized[index].startswith("値下")
@@ -337,16 +499,11 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
             ColumnItem(index, label, amount, bool(price and price["code"]), compact, glyphs)
         )
 
-    corrections = None
-    if glyph_rows is not None and subtotal_row < total_row:
-        subtotal = line_amount(
-            re.compile(r"^(?:税抜)?小計\s*(?:[0-9]{1,3}\s*点)?"), normalized[subtotal_row]
-        )
-        count = QUANTITY_COUNT.search(normalized[subtotal_row])
-        if subtotal and count and int(count[1]) == len(items):
-            corrections = aligned_amounts(
-                items, glyph_rows[total_row][-1], right, glyph_rows[subtotal_row][-1], subtotal[0]
-            )
+    corrections = (
+        aligned_amounts(items, column, subtotal[0])
+        if column is not None and subtotal is not None and count == len(items)
+        else None
+    )
     if corrections:
         for item in items:
             item.amount = corrections.get(item.row, item.amount)
@@ -417,20 +574,23 @@ def parse_lines(lines: list[str]) -> ReceiptData:
             continue
         if PAYMENT_LINE.match(line) or SETTLEMENT_TOTAL_LINE.match(line):
             continue
-        if SUBTOTAL_LINE.match(line):
+        if is_subtotal_line(line):
             seen_subtotal = True
             continue
-        match = amount_pattern.match(TAX_INCLUDED_PRICE.sub(r"\1", line))
+        # A tax-letter suffix can be recognized in the same OCR box as
+        # the whole product line. An explicit yen marker identifies the amount.
+        flagged = FLAGGED_ITEM_LINE.fullmatch(line)
+        match = flagged or amount_pattern.match(TAX_INCLUDED_PRICE.sub(r"\1", line))
         if match:
             name, raw = match.groups()
+            if flagged and any(text.casefold() in {"seiyu", "西友"} for text in header):
+                name = re.sub(r"^※\s*[0-9]{2}\s*", "", name)
             digits = raw.removeprefix("-").replace(",", "").lstrip("0") or "0"
             if len(digits) > len(str(MAX_JPY)) or int(digits) > MAX_JPY:
                 continue
             amount = (-1 if raw.startswith("-") else 1) * int(digits)
             compact = "".join(name.split())
-            if re.search(
-                r"小計|税|対象|預り|預かり|釣り|釣銭|現金|クレジット|ポイント|点数|残高", compact
-            ):
+            if is_summary_label(name):
                 continue
             if seen_total:
                 continue

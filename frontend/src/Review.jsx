@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api } from './api.js';
@@ -287,7 +288,10 @@ export default function Review({
     setBusy(true);
     setError('');
     try {
-      await api(`/receipts/${id}/ocr/retry`, { method: 'POST' });
+      const revision = receipt.revision ? `?expected_revision=${receipt.revision}` : '';
+      await api(`/receipts/${id}/ocr/retry${revision}`, { method: 'POST' });
+      setDirty(false);
+      setNotice('');
       setReload((n) => n + 1);
     } catch (err) {
       setError(err.message);
@@ -390,13 +394,19 @@ export default function Review({
       confirmError = err.message;
     }
   }
-  const canRetry =
-    receipt?.ocr_status === 'failed' &&
-    receipt.status === 'draft' &&
-    !receipt.store_name &&
-    !receipt.purchase_date &&
-    receipt.total_jpy === null &&
-    !receipt.items.length;
+  const incomplete =
+    receipt && (!receipt.purchase_date || !receipt.store_name || receipt.total_jpy === null);
+  const canRetry = hasImage && receipt?.status === 'draft' && !processing;
+  const retryAction = canRetry ? (
+    <button
+      type="button"
+      disabled={busy || deleteOpen}
+      title="未保存の編集と前回の読み取り結果を破棄して読み直します"
+      onClick={retry}
+    >
+      読取再試行
+    </button>
+  ) : null;
   return (
     <>
       <div className="review-top">
@@ -416,13 +426,13 @@ export default function Review({
       </div>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
           {!receipt && <button onClick={() => setReload((n) => n + 1)}>再読み込み</button>}
         </div>
       )}
       {notice && (
         <div className="notice success" role="status">
-          {notice}
+          <Prose>{notice}</Prose>
         </div>
       )}
       {!receipt || !draft ? (
@@ -438,31 +448,41 @@ export default function Review({
               画像を読み取り中…
             </div>
           )}
+          {canRetry && incomplete && receipt.ocr_status === 'review' && (
+            <div className="notice warning">
+              <p>
+                <Prose>
+                  読み取れなかった項目があります。画像が見切れている場合は撮り直すか、元のレシートを確認して入力してください。
+                </Prose>
+              </p>
+            </div>
+          )}
           {receipt.ocr_status === 'failed' && (
             <div className="notice warning">
-              <strong>読み取れませんでした。再試行するか、手入力してください。</strong>
-              {canRetry && (
-                <button disabled={busy || dirty || deleteOpen} onClick={retry}>
-                  もう一度読み取る
-                </button>
-              )}
+              <strong>
+                <Prose>読み取れませんでした。再試行するか、手入力してください。</Prose>
+              </strong>
             </div>
           )}
           {(locked || context.month_locked) && (
             <div className="notice warning">
-              精算確定済みの月です。
-              {receipt.status === 'draft' &&
-                '購入日を修正する場合は、別の未確定月を選んでください。'}
+              <Prose>
+                {'精算確定済みの月です。' +
+                  (receipt.status === 'draft'
+                    ? '購入日を修正する場合は、別の未確定月を選んでください。'
+                    : '')}
+              </Prose>
             </div>
           )}
           {context.error && (
             <div className="notice error" role="alert">
-              月の設定を確認できません。{context.error}
+              <Prose>{'月の設定を確認できません。' + context.error}</Prose>
             </div>
           )}
           {!manual && (
             <section className="receipt-delete-actions">
               {processing && <p className="small muted">読み取り中は削除できません。</p>}
+              {retryAction}
               <button
                 type="button"
                 className="danger-outline"
@@ -504,7 +524,9 @@ export default function Review({
                     <img src={image} alt="確認用の元レシート" />
                   </div>
                 ) : (
-                  <p className="muted">{imageError || '画像を読み込んでいます…'}</p>
+                  <p className="muted">
+                    <Prose>{imageError || '画像を読み込んでいます…'}</Prose>
+                  </p>
                 )}
               </section>
             )}
@@ -714,10 +736,14 @@ export default function Review({
                       </div>
                       {!draft.items.length && <p className="empty">明細はありません。</p>}
                       {converting && detailReading && (
-                        <p role="status">明細を読み取り中です。この画面を離れても続きます。</p>
+                        <p role="status">
+                          <Prose>明細を読み取り中です。この画面を離れても続きます。</Prose>
+                        </p>
                       )}
                       {converting && detailEdit?.ocr_status === 'failed' && (
-                        <p role="status">明細を読み取れませんでした。再試行か手入力ができます。</p>
+                        <p role="status">
+                          <Prose>明細を読み取れませんでした。再試行か手入力ができます。</Prose>
+                        </p>
                       )}
                       {converting &&
                         !detailReading &&
@@ -780,10 +806,12 @@ export default function Review({
                 </div>
                 {(staleDetail ||
                   (confirmError && (converting || receipt.status !== 'confirmed'))) && (
-                  <p className="small muted">
-                    {staleDetail
-                      ? 'レシートが更新されました。下書きを確認し、最新の記録からやり直してください。'
-                      : confirmError}
+                  <p className="small confirmation-warning">
+                    <Prose>
+                      {staleDetail
+                        ? 'レシートが更新されました。下書きを確認し、最新の記録からやり直してください。'
+                        : confirmError}
+                    </Prose>
                   </p>
                 )}
                 <div className="save-actions">

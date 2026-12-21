@@ -154,3 +154,21 @@
 .settings-editor h2[tabindex="-1"] {
   scroll-margin-top: 1rem;
 }
+
+.category-save-policy {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+  margin-top: 1.2rem;
+  text-align: right;
+}
+.category-save-policy p {
+  margin: 0;
+  white-space: nowrap;
+  font-size: min(0.875rem, 5.5cqi);
+}
+.settings-editor .category-save-policy + .save-actions {
+  margin-top: 1rem;
+}

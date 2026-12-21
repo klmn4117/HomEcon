@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useState } from 'react';
 import { api } from './api.js';
 import { yen } from './utils.js';
@@ -48,14 +49,18 @@ export default function DeleteReceipt({
         <dd>{receipt.total_jpy === null ? '未入力' : yen(receipt.total_jpy)}</dd>
       </dl>
       <p>
-        明細・支払記録・元画像も削除されます。確定済みの支出は月次集計と未確定の精算計算から除かれます。この操作は元に戻せません。
+        <Prose>
+          明細・支払記録・元画像も削除されます。確定済みの支出は月次集計と未確定の精算計算から除かれます。この操作は元に戻せません。
+        </Prose>
       </p>
       {dirty && (
-        <p className="notice warning">未保存の変更も破棄されます。上の対象は保存済みの内容です。</p>
+        <p className="notice warning">
+          <Prose>未保存の変更も破棄されます。上の対象は保存済みの内容です。</Prose>
+        </p>
       )}
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
           <button type="button" disabled={busy} onClick={onReload}>
             最新情報を読み直す
           </button>
@@ -68,7 +73,7 @@ export default function DeleteReceipt({
             checked={acknowledged}
             onChange={(e) => setAcknowledged(e.target.checked)}
           />
-          元画像と明細を含めて削除し、元に戻せないことを確認しました
+          <Prose>元画像と明細を含めて削除し、元に戻せないことを確認しました</Prose>
         </label>
         <div className="save-actions">
           <button type="button" onClick={onCancel}>

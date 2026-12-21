@@ -1,3 +1,4 @@
+import Prose from './Prose';
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
@@ -147,12 +148,12 @@ export default function UsersSettings({
     <>
       {error && (
         <div className="notice error" role="alert">
-          {error}
+          <Prose>{error}</Prose>
         </div>
       )}
       {notice && (
         <div className="notice success" role="status">
-          {notice}
+          <Prose>{notice}</Prose>
         </div>
       )}
       <section className="panel management-panel">
@@ -333,9 +334,11 @@ export default function UsersSettings({
               )}
             </div>
             <p className="small muted">
-              {creating
-                ? 'ユーザー名には半角英数字・ピリオド・ハイフン・アンダースコアを使えます。'
-                : 'ユーザー名は変更しません。パスワードの再設定は一覧の「再設定」から行えます。'}
+              <Prose>
+                {creating
+                  ? 'ユーザー名には半角英数字・ピリオド・ハイフン・アンダースコアを使えます。'
+                  : 'ユーザー名は変更しません。パスワードの再設定は一覧の「再設定」から行えます。'}
+              </Prose>
             </p>
             <div className="save-actions">
               <button type="button" onClick={close}>
