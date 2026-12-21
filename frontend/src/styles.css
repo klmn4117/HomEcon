@@ -1102,3 +1102,12 @@ h2 {
     flex: 1;
   }
 }
+
+.payer-amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0.15rem 0.35rem;
+  text-align: right;
+}

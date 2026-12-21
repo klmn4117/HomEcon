@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import CalendarField from './CalendarField.jsx';
 import { api, getToken, setToken } from './api.js';
 import { currentMonth, yen } from './utils.js';
+import { isMonth, readView, restoreViewScroll, writeView } from './viewState.js';
 import Review from './Review.jsx';
 import ReceiptCamera from './ReceiptCamera.jsx';
 import Settlement from './Settlement.jsx';
@@ -119,7 +120,7 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
           </strong>
           <p className="muted">
             {report.previous_month
-              ? `${report.previous_month}の支出 ${yen(report.previous_total_jpy)}`
+              ? `${report.previous_month}の共同支出 ${yen(report.previous_total_jpy)}`
               : '比較できる前月はありません'}
           </p>
         </div>
@@ -133,7 +134,7 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
         </div>
         {report.categories.length === 0 ? (
           <div className="empty">
-            <strong>確定済みの支出はありません。</strong>
+            <strong>確定済みの共同支出はありません。</strong>
           </div>
         ) : (
           <div className="category-list">
@@ -161,33 +162,48 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
           <strong>{yen(report.adjustment_jpy)}</strong>
         </div>
       </section>
-      {report.wallet_mode === 'multiple' && (
-        <section className="panel">
-          <h2>支払者別の実績</h2>
-          {report.payments.length ? (
-            report.payments.map((row) => (
-              <div className="adjustment-row" key={row.user_id}>
-                <span>{row.display_name}</span>
-                <strong>{yen(row.amount_jpy)}</strong>
-              </div>
-            ))
-          ) : (
-            <p className="muted">支払記録はありません。</p>
-          )}
-        </section>
-      )}
+      <section className="panel">
+        <h2>支払者別の支出</h2>
+        {report.wallet_mode === 'single' && <p className="small muted">個人支出のみ</p>}
+        {report.payments.map((row) => (
+          <PaymentRow
+            key={row.user_id}
+            name={row.display_name}
+            total={row.amount_jpy}
+            personal={report.wallet_mode === 'multiple' ? row.personal_jpy : 0}
+          />
+        ))}
+        {report.unassigned_total_jpy > 0 && (
+          <PaymentRow
+            name="支払者未記録"
+            total={report.unassigned_total_jpy}
+            personal={report.wallet_mode === 'multiple' ? report.unassigned_personal_jpy : 0}
+          />
+        )}
+        {!report.payments.length && !report.unassigned_total_jpy && (
+          <p className="muted">
+            {report.wallet_mode === 'single' ? '個人支出はありません。' : '支払記録はありません。'}
+          </p>
+        )}
+      </section>
     </>
   );
 }
 
-function History({ filter, onOpen, refresh }) {
-  const [status, setStatus] = useState(filter ? 'confirmed' : '');
-  const [offset, setOffset] = useState(0);
+function PaymentRow({ name, total, personal }) {
+  return (
+    <div className="adjustment-row">
+      <span>{name}</span>
+      <div className="payer-amount">
+        <strong>{yen(total)}</strong>
+        {personal > 0 && <span className="small muted">（うち個人支出 {yen(personal)}）</span>}
+      </div>
+    </div>
+  );
+}
+
+function History({ filter, onOpen, refresh, status, setStatus, offset, setOffset }) {
   const [state, setState] = useState({ loading: true });
-  useEffect(() => {
-    setStatus(filter ? 'confirmed' : '');
-    setOffset(0);
-  }, [filter]);
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ limit: '20', offset: String(offset) });
@@ -277,7 +293,7 @@ function History({ filter, onOpen, refresh }) {
   );
 }
 
-function ReceiptUpload({ disabled, uploading, onUpload }) {
+function ReceiptUpload({ disabled, uploading, onUpload, onManual }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const options = useRef(null);
@@ -354,6 +370,16 @@ function ReceiptUpload({ disabled, uploading, onUpload }) {
             }}
           />
         </label>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            closePicker();
+            onManual();
+          }}
+        >
+          画像なしで手入力
+        </button>
       </div>
     </div>
   );
@@ -363,6 +389,10 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [starting, setStarting] = useState(Boolean(getToken()));
   const [page, setPage] = useState('dashboard');
+  const [settingsTab, setSettingsTab] = useState('users');
+  const [historyStatus, setHistoryStatus] = useState('');
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const pendingScroll = useRef(0);
   const [month, setMonth] = useState(currentMonth);
   const [filter, setFilter] = useState(null);
   const [receiptId, setReceiptId] = useState(null);
@@ -377,10 +407,25 @@ export default function App() {
     const controller = new AbortController();
     if (getToken())
       api('/auth/me', { signal: controller.signal })
-        .then(setUser)
+        .then((profile) => {
+          if (controller.signal.aborted) return;
+          const saved = readView(profile.id);
+          if (saved) {
+            setPage(saved.page);
+            setMonth(saved.month);
+            setSettingsTab(saved.settingsTab);
+            setHistoryStatus(saved.historyStatus);
+            setHistoryOffset(saved.historyOffset);
+            setFilter(saved.filter);
+            setReceiptId(saved.receiptId);
+            pendingScroll.current = saved.scrollY;
+          }
+          setUser(profile);
+        })
         .catch(() => setToken(null))
         .finally(() => setStarting(false));
     const logout = () => {
+      resetView();
       setReviewDirty(false);
       setScreenBusy(false);
       setLoginNotice(
@@ -398,25 +443,73 @@ export default function App() {
       window.removeEventListener('auth-expired', logout);
     };
   }, []);
+  useEffect(() => {
+    if (!user) return;
+    function persist() {
+      writeView({
+        userId: user.id,
+        page,
+        month,
+        settingsTab,
+        receiptId: Number.isSafeInteger(receiptId) ? receiptId : null,
+        filter,
+        historyStatus,
+        historyOffset,
+        scrollY: receiptId === 'manual' ? 0 : window.scrollY,
+      });
+    }
+    function onHidden() {
+      if (document.visibilityState === 'hidden') persist();
+    }
+    window.addEventListener('pagehide', persist);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('pagehide', persist);
+      document.removeEventListener('visibilitychange', onHidden);
+    };
+  }, [user, page, month, settingsTab, receiptId, filter, historyStatus, historyOffset]);
+  useEffect(() => {
+    if (!user) return;
+    const target = pendingScroll.current;
+    pendingScroll.current = 0;
+    return restoreViewScroll(target);
+  }, [user?.id, page, receiptId, settingsTab]);
+  function resetView() {
+    writeView(null);
+    setSettingsTab('users');
+    setMonth(currentMonth());
+    setHistoryStatus('');
+    setHistoryOffset(0);
+  }
+  function changeHistoryFilter(next) {
+    setFilter(next);
+    setHistoryStatus(next ? 'confirmed' : '');
+    setHistoryOffset(0);
+  }
   function navigate(target) {
     if (reviewDirty && !window.confirm('未保存の変更を破棄して移動しますか？')) return;
     setReceiptId(null);
     setReviewDirty(false);
     setPage(target);
-    setFilter(null);
+    changeHistoryFilter(null);
     setError('');
     setActionNotice('');
   }
   function changeMonth(next, hasUnsavedChanges = reviewDirty) {
-    if (
-      !/^\d{4}-(0[1-9]|1[0-2])$/.test(next) ||
-      next < '0001-01' ||
-      next > '9998-12' ||
-      next === month
-    )
-      return;
+    if (!isMonth(next) || next === month) return;
     if (hasUnsavedChanges && !window.confirm('未保存の変更を破棄して月を切り替えますか？')) return;
     setMonth(next);
+  }
+  function startManual() {
+    if (receiptId === 'manual') return;
+    if (reviewDirty && !window.confirm('別のレシートを登録します。未保存の変更は破棄されます。'))
+      return;
+    setError('');
+    setActionNotice('');
+    setReviewDirty(false);
+    setReceiptId('manual');
+    setPage('history');
+    changeHistoryFilter(null);
   }
   async function upload(file) {
     if (reviewDirty && !window.confirm('別のレシートを登録します。未保存の変更は破棄されます。'))
@@ -434,7 +527,7 @@ export default function App() {
       setReceiptId(row.id);
       setReviewDirty(false);
       setPage('history');
-      setFilter(null);
+      changeHistoryFilter(null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -480,6 +573,7 @@ export default function App() {
                 if (reviewDirty && !window.confirm('未保存の変更を破棄してログアウトしますか？'))
                   return;
                 setActionNotice('');
+                resetView();
                 setToken(null);
                 setUser(null);
                 setReceiptId(null);
@@ -519,6 +613,7 @@ export default function App() {
                 disabled={uploading || screenBusy}
                 uploading={uploading}
                 onUpload={upload}
+                onManual={startManual}
               />
             </div>
           </div>
@@ -527,7 +622,9 @@ export default function App() {
       <main className="main-content">
         <h1 className={receiptId === null ? 'visually-hidden' : 'page-heading'}>
           {receiptId !== null
-            ? 'レシートの確認'
+            ? receiptId === 'manual'
+              ? '画像なしで手入力'
+              : 'レシートの確認'
             : page === 'dashboard'
               ? '月次集計'
               : page === 'settings'
@@ -561,7 +658,17 @@ export default function App() {
         {receiptId !== null ? (
           <Review
             key={receiptId}
-            id={receiptId}
+            id={receiptId === 'manual' ? null : receiptId}
+            user={user}
+            onCreated={(row) => {
+              setReviewDirty(false);
+              setReceiptId(row.id);
+              setActionNotice(
+                row.status === 'confirmed'
+                  ? '確定しました。月次集計に反映されました。'
+                  : '下書きを保存しました。',
+              );
+            }}
             onBusyChange={setScreenBusy}
             onDeleted={() => {
               setReceiptId(null);
@@ -583,6 +690,7 @@ export default function App() {
             onDirtyChange={setReviewDirty}
             onBusyChange={setScreenBusy}
             onChanged={() => {
+              resetView();
               setToken(null);
               setUser(null);
               setReceiptId(null);
@@ -595,6 +703,8 @@ export default function App() {
         ) : page === 'settings' ? (
           <AdminSettings
             month={month}
+            initialTab={settingsTab}
+            onTabChange={setSettingsTab}
             onMonthChange={changeMonth}
             user={user}
             onProfileChange={setUser}
@@ -608,7 +718,7 @@ export default function App() {
             onBusyChange={setScreenBusy}
             refresh={refresh}
             onDrilldown={(row) => {
-              setFilter({ ...row, month });
+              changeHistoryFilter({ ...row, month });
               setPage('history');
             }}
           />
@@ -619,10 +729,18 @@ export default function App() {
                 <span>
                   {filter.month} · <strong>{filter.name}のレシート</strong>
                 </span>
-                <button onClick={() => setFilter(null)}>絞り込みを解除</button>
+                <button onClick={() => changeHistoryFilter(null)}>絞り込みを解除</button>
               </div>
             )}
-            <History filter={filter} refresh={refresh} onOpen={setReceiptId} />
+            <History
+              filter={filter}
+              refresh={refresh}
+              onOpen={setReceiptId}
+              status={historyStatus}
+              setStatus={setHistoryStatus}
+              offset={historyOffset}
+              setOffset={setHistoryOffset}
+            />
           </>
         )}
         <footer className="app-footer">うち勘定</footer>

@@ -55,6 +55,7 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean(create_constraint=True), default=True)
+    include_in_settlement: Mapped[bool] = mapped_column(Boolean, server_default="1", default=True)
     __table_args__ = (CheckConstraint("length(trim(name)) > 0"),)
 
 

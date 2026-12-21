@@ -6,9 +6,27 @@ import { draftFrom, integer, itemDraft, prepare, yen } from './utils.js';
 
 const emptyItem = () => ({ name: '', amount_jpy: '', kind: 'product', category_id: '' });
 
-export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDeleted }) {
-  const [receipt, setReceipt] = useState(null);
-  const [draft, setDraft] = useState(null);
+const manualReceipt = {
+  status: 'draft',
+  entry_mode: 'summary',
+  ocr_status: 'completed',
+  image_available: false,
+  total_jpy: null,
+  items: [],
+};
+
+export default function Review({
+  id,
+  user,
+  onClose,
+  onDirtyChange,
+  onBusyChange,
+  onDeleted,
+  onCreated,
+}) {
+  const manual = id == null;
+  const [receipt, setReceipt] = useState(() => (manual ? manualReceipt : null));
+  const [draft, setDraft] = useState(() => (manual ? draftFrom(manualReceipt) : null));
   const [detailEdit, setDetailEdit] = useState(null);
   const [categories, setCategories] = useState([]);
   const [users, setUsers] = useState([]);
@@ -88,12 +106,12 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
         if (err.name !== 'AbortError') setError(err.message);
       }
     }
-    load();
+    if (!manual) load();
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [id, reload]);
+  }, [id, reload, manual]);
   const detailReading = ['pending', 'processing'].includes(detailEdit?.ocr_status);
   useEffect(() => {
     if (!detailReading) return;
@@ -126,7 +144,9 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
       clearTimeout(timer);
     };
   }, [id, detailReading]);
+  const hasImage = receipt?.image_available === true;
   useEffect(() => {
+    if (!hasImage) return;
     const controller = new AbortController();
     let url;
     api(`/receipts/${id}/image`, { signal: controller.signal, blob: true })
@@ -143,7 +163,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id]);
+  }, [id, hasImage]);
   const selectedMonth = draft?.purchase_date?.slice(0, 7);
   useEffect(() => {
     const controller = new AbortController();
@@ -200,13 +220,30 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
     let body;
     try {
       body = prepare(draft, { ...receipt, wallet_mode: context.wallet_mode }, confirm);
+      if (receipt.status === 'confirmed' && canChoosePayer) {
+        body.payer_user_id = draft.payer_user_id ? Number(draft.payer_user_id) : null;
+      }
     } catch (err) {
       setError(err.message);
       return;
     }
     setBusy(true);
+    const payer =
+      canChoosePayer && draft.payer_user_id ? { payer_user_id: Number(draft.payer_user_id) } : {};
     let saved = false;
     try {
+      if (manual) {
+        const row = await api('/receipts/manual', {
+          method: 'POST',
+          body: {
+            receipt: body,
+            confirmation: confirm ? payer : null,
+          },
+        });
+        setDirty(false);
+        onCreated(row);
+        return;
+      }
       const revision = converting
         ? `?expected_revision=${detailEdit?.base_revision ?? receipt.revision}`
         : '';
@@ -224,10 +261,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
       if (confirm) {
         row = await api(`/receipts/${id}/confirm`, {
           method: 'POST',
-          body:
-            context.wallet_mode === 'multiple'
-              ? { payer_user_id: Number(draft.payer_user_id) }
-              : {},
+          body: payer,
         });
         setReceipt(row);
         setDraft(draftFrom(row));
@@ -313,6 +347,25 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
     Boolean(context.error) ||
     context.month_locked;
   const aggregate = draft?.entry_mode === 'summary';
+  const selectedCategories = new Set(
+    aggregate
+      ? [draft.summary_category_id]
+      : draft?.items.filter((item) => item.kind === 'product').map((item) => item.category_id),
+  );
+  const hasPersonal = categories.some(
+    (category) =>
+      category.include_in_settlement === false && selectedCategories.has(String(category.id)),
+  );
+  const showPayer = context.wallet_mode === 'multiple' || hasPersonal;
+  const canChooseOtherPayers = user?.is_admin !== false;
+  const payerReadOnly =
+    !canChooseOtherPayers && receipt?.payer_user_id != null && receipt.payer_user_id !== user.id;
+  const canChoosePayer = showPayer && !payerReadOnly;
+  const payerOptions = users.filter(
+    (person) =>
+      (canChooseOtherPayers || person.id === user.id) &&
+      (person.is_active || String(person.id) === draft?.payer_user_id),
+  );
   const confirmedSummary = receipt?.status === 'confirmed' && receipt.entry_mode === 'summary';
   const converting = confirmedSummary && !aggregate;
   const staleDetail = converting && detailEdit && detailEdit.base_revision !== receipt.revision;
@@ -354,10 +407,10 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
             if (!dirty || window.confirm('未保存の変更を破棄して一覧に戻りますか？')) onClose();
           }}
         >
-          一覧に戻る
+          {manual ? 'キャンセル' : '一覧に戻る'}
         </button>
         <span className="small muted">
-          レシート #{id}
+          {manual ? '画像なしの新規登録' : `レシート #${id}`}
           {dirty && ' · 未保存の変更あり'}
         </span>
       </div>
@@ -407,19 +460,21 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
               月の設定を確認できません。{context.error}
             </div>
           )}
-          <section className="receipt-delete-actions">
-            {processing && <p className="small muted">読み取り中は削除できません。</p>}
-            <button
-              type="button"
-              className="danger-outline"
-              disabled={
-                busy || processing || receipt.month_locked || !receipt.revision || deleteOpen
-              }
-              onClick={() => setDeleteOpen(true)}
-            >
-              レシートを削除
-            </button>
-          </section>
+          {!manual && (
+            <section className="receipt-delete-actions">
+              {processing && <p className="small muted">読み取り中は削除できません。</p>}
+              <button
+                type="button"
+                className="danger-outline"
+                disabled={
+                  busy || processing || receipt.month_locked || !receipt.revision || deleteOpen
+                }
+                onClick={() => setDeleteOpen(true)}
+              >
+                レシートを削除
+              </button>
+            </section>
+          )}
           {deleteOpen && (
             <DeleteReceipt
               receipt={receipt}
@@ -436,21 +491,23 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
             />
           )}
           <div className="review-layout">
-            <section className="panel image-panel">
-              <div className="section-heading">
-                <h2>元のレシート</h2>
-                <button ref={zoomButton} disabled={!image} onClick={() => setZoom(true)}>
-                  拡大表示
-                </button>
-              </div>
-              {image ? (
-                <div className="image-well">
-                  <img src={image} alt="確認用の元レシート" />
+            {hasImage && (
+              <section className="panel image-panel">
+                <div className="section-heading">
+                  <h2>元のレシート</h2>
+                  <button ref={zoomButton} disabled={!image} onClick={() => setZoom(true)}>
+                    拡大表示
+                  </button>
                 </div>
-              ) : (
-                <p className="muted">{imageError || '画像を読み込んでいます…'}</p>
-              )}
-            </section>
+                {image ? (
+                  <div className="image-well">
+                    <img src={image} alt="確認用の元レシート" />
+                  </div>
+                ) : (
+                  <p className="muted">{imageError || '画像を読み込んでいます…'}</p>
+                )}
+              </section>
+            )}
             <form
               className="review-form"
               onSubmit={(event) => {
@@ -460,7 +517,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
             >
               <section className="panel">
                 <div className="section-heading">
-                  <h2>買い物の情報</h2>
+                  <h2>{manual ? '支払いの情報' : '買い物の情報'}</h2>
                   <span className={`pill ${receipt.status === 'confirmed' ? 'success' : ''}`}>
                     {receipt.status === 'confirmed' ? '確定済み' : '確認待ち'}
                   </span>
@@ -488,36 +545,41 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
                       />
                     </label>
                     <label className="span-two">
-                      店舗名
+                      {manual ? '店舗名・支払先' : '店舗名'}
                       <input
-                        aria-label="店舗名"
+                        aria-label={manual ? '店舗名・支払先' : '店舗名'}
                         maxLength={200}
                         value={draft.store_name}
                         onChange={(e) => change('store_name', e.target.value)}
                       />
                     </label>
-                    {context.wallet_mode === 'multiple' && (
+                    {canChoosePayer && (
                       <label className="span-two">
-                        支払者
+                        {context.wallet_mode === 'multiple' ? '支払者' : '支払者（任意）'}
                         <select
                           aria-label="支払者"
                           value={draft.payer_user_id}
                           onChange={(e) => change('payer_user_id', e.target.value)}
                         >
-                          <option value="">選択してください</option>
-                          {users
-                            .filter(
-                              (person) =>
-                                person.is_active || String(person.id) === draft.payer_user_id,
-                            )
-                            .map((person) => (
-                              <option key={person.id} value={person.id}>
-                                {person.display_name}
-                                {!person.is_active && '（無効）'}
-                              </option>
-                            ))}
+                          <option value="">
+                            {context.wallet_mode === 'multiple' ? '選択してください' : '指定しない'}
+                          </option>
+                          {payerOptions.map((person) => (
+                            <option key={person.id} value={person.id}>
+                              {person.display_name}
+                              {!person.is_active && '（無効）'}
+                            </option>
+                          ))}
                         </select>
                       </label>
+                    )}
+                    {showPayer && payerReadOnly && (
+                      <p className="span-two small muted">
+                        支払者：
+                        {users.find((person) => person.id === receipt.payer_user_id)
+                          ?.display_name || '記録済み'}
+                        （管理者のみ変更できます）
+                      </p>
                     )}
                   </div>
                 </fieldset>
@@ -738,6 +800,7 @@ export default function Review({ id, onClose, onDirtyChange, onBusyChange, onDel
                     type="submit"
                     disabled={
                       blocked ||
+                      (manual && !dirty) ||
                       (converting && (detailReading || staleDetail || Boolean(confirmError)))
                     }
                   >

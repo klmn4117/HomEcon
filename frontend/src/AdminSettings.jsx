@@ -12,6 +12,8 @@ const tabs = [
 
 export default function AdminSettings({
   month,
+  initialTab = 'users',
+  onTabChange,
   onMonthChange,
   user,
   onProfileChange,
@@ -20,7 +22,7 @@ export default function AdminSettings({
 }) {
   const [verifiedProfile, setVerifiedProfile] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useState(initialTab);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reloadRevision, setReloadRevision] = useState(0);
@@ -69,6 +71,7 @@ export default function AdminSettings({
     setDirty(false);
     setWalletDirty(false);
     setTab(next);
+    onTabChange?.(next);
   }
   function reload() {
     if (

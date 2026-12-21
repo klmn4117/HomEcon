@@ -1,14 +1,16 @@
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from backend import wallets
 from backend.models import (
+    Category,
     Receipt,
+    ReceiptItem,
     ReceiptPayment,
     SettlementMember,
     SettlementMonth,
@@ -19,20 +21,80 @@ from backend.months import month_bounds
 from backend.settlement import allocate
 
 
-def payment_rows(db: Session, month: str):
-    start, end = month_bounds(month)
-    return db.execute(
+@dataclass(frozen=True)
+class SettlementPayment:
+    receipt_id: int
+    total_jpy: int
+    payer_id: int | None
+    recorded_jpy: int | None
+    eligible_jpy: int
+
+
+def product_totals():
+    excluded = Category.include_in_settlement.is_(False)
+    return (
         select(
-            Receipt.id, Receipt.total_jpy, ReceiptPayment.payer_user_id, ReceiptPayment.amount_jpy
+            ReceiptItem.receipt_id,
+            func.sum(ReceiptItem.amount_jpy).label("product_jpy"),
+            func.sum(case((excluded, 0), else_=ReceiptItem.amount_jpy)).label("included_jpy"),
+            func.count(case((excluded, 1))).label("excluded_count"),
+            func.count().label("product_count"),
+        )
+        .outerjoin(Category, ReceiptItem.category_id == Category.id)
+        .where(ReceiptItem.kind == "product")
+        .group_by(ReceiptItem.receipt_id)
+    )
+
+
+def prorated_total(total, product_jpy, included_jpy, excluded_count, product_count):
+    if not excluded_count:
+        return total
+    if excluded_count == product_count:
+        return 0
+    # Split receipt-wide adjustments proportionally to product amounts. For
+    # mixed zero-price items, fall back to the number of included products.
+    numerator = included_jpy if product_jpy else product_count - excluded_count
+    denominator = product_jpy or product_count
+    return (2 * total * numerator + denominator) // (2 * denominator)
+
+
+def receipt_settlement_amount(db: Session, receipt_id: int, total: int) -> int:
+    row = db.execute(product_totals().where(ReceiptItem.receipt_id == receipt_id)).one_or_none()
+    return prorated_total(total, *row[1:]) if row else total
+
+
+def payment_rows(db: Session, month: str) -> list[SettlementPayment]:
+    start, end = month_bounds(month)
+    confirmed = (
+        Receipt.status == "confirmed",
+        Receipt.purchase_date >= start,
+        Receipt.purchase_date < end,
+    )
+    products = (
+        product_totals()
+        .where(ReceiptItem.receipt_id.in_(select(Receipt.id).where(*confirmed)))
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            Receipt.id,
+            Receipt.total_jpy,
+            ReceiptPayment.payer_user_id,
+            ReceiptPayment.amount_jpy,
+            products.c.product_jpy,
+            products.c.included_jpy,
+            products.c.excluded_count,
+            products.c.product_count,
         )
         .outerjoin(ReceiptPayment, ReceiptPayment.receipt_id == Receipt.id)
-        .where(
-            Receipt.status == "confirmed",
-            Receipt.purchase_date >= start,
-            Receipt.purchase_date < end,
-        )
+        .outerjoin(products, products.c.receipt_id == Receipt.id)
+        .where(*confirmed)
         .order_by(Receipt.id)
-    ).all()
+    )
+    return [
+        SettlementPayment(rid, total, payer, paid, prorated_total(total, *parts))
+        for rid, total, payer, paid, *parts in rows
+    ]
 
 
 def member_weights(db: Session, month: str, payers: set[int]) -> dict[int, Decimal]:
@@ -135,18 +197,20 @@ def monthly_state(db: Session, month: str) -> dict:
             if not members:
                 issues.append("精算の確定データが見つかりません")
         else:
-            payments = payment_rows(db, month)
-            payers = {uid for _, _, uid, _ in payments if uid is not None}
+            payments = [row for row in payment_rows(db, month) if row.eligible_jpy > 0]
+            payers = {row.payer_id for row in payments if row.payer_id is not None}
             weights = member_weights(db, month, payers)
             paid = dict.fromkeys(weights, 0)
-            total = sum(amount for _, amount, _, _ in payments)
-            for rid, amount, payer, payment in payments:
-                if payer is None or amount != payment:
-                    issues.append(f"レシート #{rid} の支払記録を確認してください")
-                elif payer not in paid:
-                    issues.append(f"レシート #{rid} の支払者を精算参加者に追加してください")
+            total = sum(row.eligible_jpy for row in payments)
+            for row in payments:
+                if row.payer_id is None or row.total_jpy != row.recorded_jpy:
+                    issues.append(f"レシート #{row.receipt_id} の支払記録を確認してください")
+                elif row.payer_id not in paid:
+                    issues.append(
+                        f"レシート #{row.receipt_id} の支払者を精算参加者に追加してください"
+                    )
                 else:
-                    paid[payer] += payment
+                    paid[row.payer_id] += row.eligible_jpy
             if weights:
                 balances = [asdict(row) for row in allocate(paid, weights)]
             else:

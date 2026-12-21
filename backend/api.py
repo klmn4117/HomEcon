@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, computed_field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -114,13 +114,15 @@ class UserView(BaseModel):
 
 class CategoryCreate(Input):
     name: str = Field(min_length=1, max_length=100)
-    sort_order: int = Field(default=0, strict=True, ge=-1000000, le=1000000)
+    sort_order: int | None = Field(default=None, strict=True, ge=-1000000, le=1000000)
+    include_in_settlement: bool = Field(default=True, strict=True)
 
 
 class CategoryPatch(Input):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     sort_order: int | None = Field(default=None, strict=True, ge=-1000000, le=1000000)
     is_active: bool | None = Field(default=None, strict=True)
+    include_in_settlement: bool | None = Field(default=None, strict=True)
     expected_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
@@ -130,11 +132,12 @@ class CategoryView(BaseModel):
     name: str
     sort_order: int
     is_active: bool
+    include_in_settlement: bool
 
     @computed_field
     @property
     def revision(self) -> str:
-        fields = [self.id, self.name, self.sort_order, self.is_active]
+        fields = [self.id, self.name, self.sort_order, self.is_active, self.include_in_settlement]
         return hashlib.sha256(json.dumps(fields, ensure_ascii=True).encode()).hexdigest()
 
 
@@ -174,7 +177,7 @@ def create_app(
             finally:
                 app.state.engine.dispose()
 
-    app = FastAPI(title="うち勘定", version="1.1.0", lifespan=lifespan)
+    app = FastAPI(title="うち勘定", version="1.2.0", lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
@@ -254,14 +257,18 @@ def create_app(
 
     @app.get("/categories", response_model=list[CategoryView])
     def categories(db: DB, user: CurrentUser, include_inactive: bool = False):
-        query = select(Category).order_by(Category.sort_order, Category.id)
+        query = select(Category).order_by(Category.sort_order < 0, Category.sort_order, Category.id)
         if not include_inactive:
             query = query.where(Category.is_active.is_(True))
         return db.scalars(query).all()
 
     @app.post("/categories", response_model=CategoryView, status_code=201)
     def add_category(body: CategoryCreate, db: DB, admin: Admin):
-        category = Category(**body.model_dump())
+        values = body.model_dump()
+        if body.sort_order is None:
+            last = db.scalar(select(func.max(Category.sort_order)).where(Category.sort_order >= 0))
+            values["sort_order"] = 0 if last is None else min(last + 1, 1_000_000)
+        category = Category(**values)
         db.add(category)
         commit(db)
         db.refresh(category)

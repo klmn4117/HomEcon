@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
+import useCreateFormScroll from './useCreateFormScroll.js';
 import PasswordSettings from './PasswordSettings.jsx';
 
 const empty = () => ({
@@ -20,6 +21,7 @@ export default function UsersSettings({
 }) {
   const [users, setUsers] = useState(null);
   const [editor, setEditor] = useState(null);
+  const [createHeading, revealCreateForm] = useCreateFormScroll();
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [form, setForm] = useState(empty);
   const [dirty, setDirty] = useState(false);
@@ -52,6 +54,7 @@ export default function UsersSettings({
     if (!discard()) return;
     setPasswordTarget(null);
     setEditor(row || 'create');
+    if (!row) revealCreateForm();
     setForm(row ? { ...empty(), ...row } : empty());
     setDirty(false);
     setError('');
@@ -245,7 +248,9 @@ export default function UsersSettings({
       {editor && (
         <form className="panel settings-editor" onSubmit={submit}>
           <div className="section-heading">
-            <h2>{creating ? '新しいユーザー' : `${editor.display_name}のユーザー設定`}</h2>
+            <h2 ref={creating ? createHeading : null} tabIndex={creating ? -1 : undefined}>
+              {creating ? '新しいユーザー' : `${editor.display_name}のユーザー設定`}
+            </h2>
           </div>
           <fieldset disabled={busy}>
             <div className="form-grid">

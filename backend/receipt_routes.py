@@ -23,6 +23,7 @@ from backend.receipt_schemas import (
     Confirmation,
     DetailDraftSave,
     DetailEditView,
+    ManualReceiptCreate,
     ReceiptPatch,
     ReceiptView,
 )
@@ -33,6 +34,7 @@ from backend.receipts import (
     get_receipt,
     items_for,
     learn_categories,
+    require_payer_permission,
     suggest_category,
     suggest_store_category,
     validate_confirmation,
@@ -190,6 +192,27 @@ def upload(
     return result
 
 
+@router.post("/manual", response_model=ReceiptView, status_code=201)
+def create_manual(body: ManualReceiptCreate, db: DB, user: CurrentUser):
+    if body.confirmation is not None:
+        require_payer_permission(db, user, body.confirmation.payer_user_id)
+    receipt = Receipt(
+        created_by=user.id,
+        entry_mode="summary",
+        summary_label=SUMMARY_ITEM_NAME,
+        ocr_status="completed",
+    )
+    db.add(receipt)
+    db.flush()
+    apply_patch(db, receipt, body.receipt)
+    if body.confirmation is not None:
+        validate_confirmation(db, receipt, body.confirmation.payer_user_id)
+        receipt.status = "confirmed"
+        learn_categories(db, receipt, user.id)
+    commit(db)
+    return view(db, receipt)
+
+
 @router.get("", response_model=list[ReceiptView])
 def history(
     db: DB,
@@ -251,6 +274,8 @@ def edit(
         expected_revision = expected_revision or draft.base_revision
     if expected_revision is not None and view(db, receipt).revision != expected_revision:
         raise HTTPException(409, "レシートが更新されています。最新情報を読み直してください")
+    if "payer_user_id" in body.model_fields_set:
+        require_payer_permission(db, user, body.payer_user_id, receipt)
     apply_patch(db, receipt, body)
     if receipt.status == "confirmed":
         learn_categories(db, receipt, user.id)
@@ -375,6 +400,7 @@ def confirm(receipt_id: int, body: Confirmation, db: DB, user: CurrentUser):
     receipt = get_receipt(db, receipt_id)
     if receipt.status == "confirmed":
         raise HTTPException(409, "このレシートは確定済みです")
+    require_payer_permission(db, user, body.payer_user_id)
     validate_confirmation(db, receipt, body.payer_user_id)
     receipt.status = "confirmed"
     learn_categories(db, receipt, user.id)

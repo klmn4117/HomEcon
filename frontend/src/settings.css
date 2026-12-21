@@ -150,3 +150,7 @@
     padding-right: 0.1rem;
   }
 }
+
+.settings-editor h2[tabindex="-1"] {
+  scroll-margin-top: 1rem;
+}

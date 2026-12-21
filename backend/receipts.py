@@ -16,6 +16,7 @@ from backend.models import (
     User,
 )
 from backend.receipt_schemas import SUMMARY_ITEM_NAME, ItemView, ReceiptPatch, ReceiptView
+from backend.settlement_service import receipt_settlement_amount
 from backend.wallets import ensure_month, wallet_mode
 
 
@@ -114,6 +115,19 @@ def view(db: Session, receipt: Receipt) -> ReceiptView:
     )
 
 
+def require_payer_permission(
+    db: Session, actor: User, requested_id: int | None, receipt: Receipt | None = None
+):
+    if actor.is_admin:
+        return
+    if requested_id is not None and requested_id != actor.id:
+        raise HTTPException(403, "支払者に自分以外を指定できるのは管理者だけです")
+    if receipt is not None:
+        recorded = db.get(ReceiptPayment, receipt.id)
+        if recorded is not None and recorded.payer_user_id != actor.id:
+            raise HTTPException(403, "他の人の支払者記録を変更できるのは管理者だけです")
+
+
 def apply_patch(db: Session, receipt: Receipt, patch: ReceiptPatch):
     ensure_idle(receipt)
     was_confirmed = receipt.status == "confirmed"
@@ -175,6 +189,7 @@ def apply_patch(db: Session, receipt: Receipt, patch: ReceiptPatch):
             db,
             receipt,
             payer_id,
+            payer_was_selected="payer_user_id" in patch.model_fields_set,
             allow_inactive_summary=(
                 previous_summary is not None and previous_summary == receipt.summary_category_id
             ),
@@ -188,6 +203,7 @@ def validate_confirmation(
     receipt: Receipt,
     payer_id: int | None,
     *,
+    payer_was_selected: bool = True,
     allow_inactive_summary: bool = False,
     keep_detail_candidates: bool = False,
 ):
@@ -241,28 +257,45 @@ def validate_confirmation(
     key = receipt.purchase_date.isoformat()[:7]
     month = ensure_month(db, key)
     payment = db.get(ReceiptPayment, receipt.id)
-    if month.wallet_mode == "multiple":
-        payer = db.get(User, payer_id) if payer_id else None
-        if payer is None or (
-            not payer.is_active and (payment is None or payment.payer_user_id != payer_id)
-        ):
+    if payer_id is None:
+        if month.wallet_mode == "multiple":
             raise HTTPException(422, "別財布では有効な支払者を指定してください")
-        if db.get(SettlementMember, (key, payer.id)) is None:
-            raise HTTPException(422, "支払者を対象月の精算参加者に追加してください")
-        if payment is None:
-            db.add(
-                ReceiptPayment(
-                    receipt_id=receipt.id, payer_user_id=payer.id, amount_jpy=receipt.total_jpy
-                )
-            )
-        else:
-            payment.payer_user_id = payer.id
-            payment.amount_jpy = receipt.total_jpy
-    else:
-        if payer_id is not None:
-            raise HTTPException(422, "共通財布では支払者を指定しません")
         if payment is not None:
             db.delete(payment)
+        return
+    if (
+        payer_was_selected
+        and month.wallet_mode == "single"
+        and not db.scalar(
+            select(Category.id)
+            .where(
+                Category.id.in_([item.category_id for item in items if item.kind == "product"]),
+                Category.include_in_settlement.is_(False),
+            )
+            .limit(1)
+        )
+    ):
+        raise HTTPException(422, "共通財布では個人支出があるレシートだけ支払者を指定できます")
+    payer = db.get(User, payer_id)
+    if payer is None or (
+        not payer.is_active and (payment is None or payment.payer_user_id != payer_id)
+    ):
+        raise HTTPException(422, "有効な支払者を指定してください")
+    if (
+        month.wallet_mode == "multiple"
+        and receipt_settlement_amount(db, receipt.id, receipt.total_jpy) > 0
+        and db.get(SettlementMember, (key, payer.id)) is None
+    ):
+        raise HTTPException(422, "支払者を対象月の精算参加者に追加してください")
+    if payment is None:
+        db.add(
+            ReceiptPayment(
+                receipt_id=receipt.id, payer_user_id=payer.id, amount_jpy=receipt.total_jpy
+            )
+        )
+    else:
+        payment.payer_user_id = payer.id
+        payment.amount_jpy = receipt.total_jpy
 
 
 def learn_categories(db: Session, receipt: Receipt, user_id: int):

@@ -81,7 +81,11 @@ def update_members(month: str, body: MembersChange, db: DB, admin: Admin):
         raise HTTPException(409, "別財布の未確定月だけ参加者・負担割合を変更できます")
     existing = {row["user_id"] for row in state["members"]}
     selected = {row.user_id for row in body.members}
-    required = {payer for _, _, payer, _ in payment_rows(db, month) if payer is not None}
+    required = {
+        row.payer_id
+        for row in payment_rows(db, month)
+        if row.payer_id is not None and row.eligible_jpy > 0
+    }
     for transfer in db.scalars(select(SettlementTransfer).where(SettlementTransfer.month == month)):
         required.update([transfer.from_user_id, transfer.to_user_id])
     if not required <= selected:

@@ -92,7 +92,5 @@ export function prepare(draft, receipt, confirm) {
     entry_mode: summary ? 'summary' : 'items',
     ...(summary ? { summary_category_id: Number(draft.summary_category_id) || null } : { items }),
   };
-  if (receipt.status === 'confirmed')
-    body.payer_user_id = receipt.wallet_mode === 'multiple' ? Number(draft.payer_user_id) : null;
   return body;
 }

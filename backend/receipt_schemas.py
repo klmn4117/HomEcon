@@ -43,6 +43,12 @@ class Confirmation(BaseModel):
     payer_user_id: int | None = Field(default=None, strict=True, gt=0)
 
 
+class ManualReceiptCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    receipt: ReceiptPatch
+    confirmation: Confirmation | None = None
+
+
 class DetailDraftItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(max_length=500)

@@ -1,13 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import useSettingsGuard from './useSettingsGuard.js';
+import useCreateFormScroll from './useCreateFormScroll.js';
 
-const empty = () => ({ name: '', sort_order: '0', is_active: true });
-const ordered = (rows) => [...rows].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+const empty = (sortOrder = 0) => ({
+  name: '',
+  sort_order: String(sortOrder),
+  is_active: true,
+  include_in_settlement: true,
+});
+const ordered = (rows) =>
+  [...rows].sort(
+    (a, b) =>
+      Number(a.sort_order < 0) - Number(b.sort_order < 0) ||
+      a.sort_order - b.sort_order ||
+      a.id - b.id,
+  );
 export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   const [rows, setRows] = useState(null);
   const [editor, setEditor] = useState(null);
-  const [form, setForm] = useState(empty);
+  const [createHeading, revealCreateForm] = useCreateFormScroll();
+  const [form, setForm] = useState(() => empty());
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +50,17 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   function open(row) {
     if (!discard()) return;
     setEditor(row || 'create');
-    setForm(row ? { ...row, sort_order: String(row.sort_order) } : empty());
+    if (!row) revealCreateForm();
+    const last = rows?.filter((row) => row.sort_order >= 0).at(-1);
+    setForm(
+      row
+        ? {
+            ...row,
+            sort_order: String(row.sort_order),
+            include_in_settlement: row.include_in_settlement !== false,
+          }
+        : empty(last ? Math.min(last.sort_order + 1, 1000000) : 0),
+    );
     setDirty(false);
     setError('');
     setNotice('');
@@ -67,7 +90,11 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
     }
     setBusy(true);
     try {
-      const body = { name: form.name.trim(), sort_order: order };
+      const body = {
+        name: form.name.trim(),
+        sort_order: order,
+        include_in_settlement: form.include_in_settlement,
+      };
       if (!creating) {
         body.is_active = form.is_active;
         body.expected_revision = editor.revision;
@@ -145,6 +172,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                   <span className={`pill ${row.is_active ? 'success' : ''}`}>
                     {row.is_active ? '有効' : '無効'}
                   </span>
+                  {row.include_in_settlement === false && <span className="pill">家計対象外</span>}
                 </div>
                 <button
                   disabled={busy}
@@ -160,7 +188,9 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
       {editor && (
         <form className="panel settings-editor" onSubmit={submit}>
           <div className="section-heading">
-            <h2>{creating ? '新しいカテゴリ' : `${editor.name}のカテゴリ設定`}</h2>
+            <h2 ref={creating ? createHeading : null} tabIndex={creating ? -1 : undefined}>
+              {creating ? '新しいカテゴリ' : `${editor.name}のカテゴリ設定`}
+            </h2>
           </div>
           <fieldset disabled={busy}>
             <div className="form-grid">
@@ -178,6 +208,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                 表示順
                 <input
                   aria-label="カテゴリの表示順"
+                  aria-describedby="category-sort-hint"
                   type="number"
                   min={-1000000}
                   max={1000000}
@@ -186,8 +217,22 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                   onChange={(e) => change('sort_order', e.target.value)}
                   required
                 />
+                <span id="category-sort-hint" className="small muted">
+                  0から小さい順に表示します。−1は最後、−2は最後から2番目です。
+                </span>
               </label>
             </div>
+            <label className="check-label settings-checks">
+              <input
+                type="checkbox"
+                checked={form.include_in_settlement}
+                onChange={(e) => change('include_in_settlement', e.target.checked)}
+              />
+              家計に計上する
+            </label>
+            <p className="small muted">
+              オフにすると個人支出になり、共同支出と立替精算から外れます。確定済みの精算額は変わりません。
+            </p>
             {!creating && (
               <label className="check-label settings-checks">
                 <input
