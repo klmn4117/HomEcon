@@ -101,35 +101,28 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
     );
   if (state.error) return <ErrorBox>{state.error}</ErrorBox>;
   const report = state.data;
-  const max = Math.max(1, ...report.categories.map((row) => row.amount_jpy));
+  const categorySubtotal = report.categories.reduce((sum, row) => sum + row.amount_jpy, 0);
   return (
     <>
-      <section className="overview-grid">
-        <div className="total-card">
-          <span className="eyebrow">共同支出</span>
-          <div className="total-amount">{yen(report.total_jpy)}</div>
-          <div className="total-meta">
-            <span>確定済み {report.receipt_count} 件</span>
-            <span>{report.wallet_mode === 'single' ? '共通財布' : '別財布'}</span>
-          </div>
+      <section className="total-card" aria-label="共同支出">
+        <span className="eyebrow">共同支出</span>
+        <div className="total-amount">
+          <span>{yen(report.total_jpy)}</span>
+          {Number.isFinite(report.difference_jpy) && (
+            <span
+              className="total-comparison"
+              title={`${report.previous_month}の共同支出 ${yen(report.previous_total_jpy)}`}
+            >
+              （前月比 {report.difference_jpy > 0 ? '+' : ''}
+              {yen(report.difference_jpy)}）
+            </span>
+          )}
         </div>
-        <div className="comparison-card panel">
-          <span className="eyebrow">前月との比較</span>
-          <strong>
-            {report.difference_jpy === null
-              ? '—'
-              : `${report.difference_jpy > 0 ? '+' : ''}${yen(report.difference_jpy)}`}
-          </strong>
-          <p className="muted">
-            {report.previous_month
-              ? `${report.previous_month}の共同支出 ${yen(report.previous_total_jpy)}`
-              : '比較できる前月はありません'}
-          </p>
+        <div className="total-meta">
+          <span>確定済み {report.receipt_count} 件</span>
+          <span>{report.wallet_mode === 'single' ? '共通財布' : '別財布'}</span>
         </div>
       </section>
-      {report.wallet_mode === 'multiple' && (
-        <Settlement key={month} month={month} user={user} onBusyChange={onBusyChange} />
-      )}
       <section className="panel category-panel">
         <div className="section-heading">
           <h2>カテゴリごとの支出</h2>
@@ -139,25 +132,38 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
             <strong>確定済みの共同支出はありません。</strong>
           </div>
         ) : (
-          <div className="category-list">
-            {report.categories.map((row, index) => (
-              <button
-                className="category-row"
-                key={row.category_id}
-                onClick={() => onDrilldown(row)}
-              >
-                <span className={`category-dot color-${index % 4}`} aria-hidden="true" />
-                <span className="category-name">
-                  {row.name}
-                  {!row.is_active && <span className="small muted">（無効）</span>}
-                </span>
-                <span className="bar-track">
-                  <span style={{ width: `${(row.amount_jpy / max) * 100}%` }} />
-                </span>
-                <strong>{yen(row.amount_jpy)}</strong>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="category-list" aria-label="カテゴリ別支出の横棒グラフ">
+              {report.categories.map((row) => {
+                const share =
+                  categorySubtotal > 0 ? (row.amount_jpy / categorySubtotal) * 100 : null;
+                return (
+                  <button
+                    className="category-row"
+                    key={row.category_id}
+                    onClick={() => onDrilldown(row)}
+                  >
+                    <span className="category-name">
+                      {row.name}
+                      {!row.is_active && <span className="small muted">（無効）</span>}
+                    </span>
+                    <span className="category-figures">
+                      <strong>{yen(row.amount_jpy)}</strong>
+                      <span
+                        className="category-share small muted"
+                        title="カテゴリ明細小計に対する割合"
+                      >
+                        {share === null ? '—' : `${share.toFixed(1)}%`}
+                      </span>
+                    </span>
+                    <span className="bar-track" aria-hidden="true">
+                      <span style={{ width: `${Math.max(0, Math.min(100, share ?? 0))}%` }} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
         )}
         <div className="adjustment-row">
           <span>値引き・税などの調整</span>
@@ -167,34 +173,39 @@ function Dashboard({ month, user, onBusyChange, onDrilldown, refresh }) {
       <section className="panel">
         <h2>支払者ごとの支出</h2>
         {report.wallet_mode === 'single' && <p className="small muted">個人支出のみ</p>}
-        {report.payments.map((row) => (
-          <PaymentRow
-            key={row.user_id}
-            name={row.display_name}
-            total={row.amount_jpy}
-            personal={report.wallet_mode === 'multiple' ? row.personal_jpy : 0}
-          />
-        ))}
-        {report.unassigned_total_jpy > 0 && (
-          <PaymentRow
-            name="支払者未記録"
-            total={report.unassigned_total_jpy}
-            personal={report.wallet_mode === 'multiple' ? report.unassigned_personal_jpy : 0}
-          />
-        )}
+        <div className="payer-list lined-list">
+          {report.payments.map((row) => (
+            <PaymentRow
+              key={row.user_id}
+              name={row.display_name}
+              total={row.amount_jpy}
+              personal={report.wallet_mode === 'multiple' ? row.personal_jpy : 0}
+            />
+          ))}
+          {report.unassigned_total_jpy > 0 && (
+            <PaymentRow
+              name="支払者未記録"
+              total={report.unassigned_total_jpy}
+              personal={report.wallet_mode === 'multiple' ? report.unassigned_personal_jpy : 0}
+            />
+          )}
+        </div>
         {!report.payments.length && !report.unassigned_total_jpy && (
           <p className="muted">
             {report.wallet_mode === 'single' ? '個人支出はありません。' : '支払記録はありません。'}
           </p>
         )}
       </section>
+      {report.wallet_mode === 'multiple' && (
+        <Settlement key={month} month={month} user={user} onBusyChange={onBusyChange} />
+      )}
     </>
   );
 }
 
 function PaymentRow({ name, total, personal }) {
   return (
-    <div className="adjustment-row">
+    <div className="adjustment-row payer-row">
       <span>{name}</span>
       <div className="payer-amount">
         <strong>{yen(total)}</strong>

@@ -8,8 +8,14 @@ from backend.ocr import (
     ReceiptData,
     corroborated_row_slope,
     estimate_row_slope,
-    group_lines,
+    apply_price_column,
+    group_rows,
+    locate_price_anchors,
+    normalized_rows,
     parse_lines,
+)
+from backend.receipt_price_retry import (
+    ReceiptRead, accept_price_retry, cut_right_of_price_guide, should_retry,
 )
 
 
@@ -50,28 +56,45 @@ def main():
     with Image.open(sys.argv[1]) as image:
         prepared = prepare_receipt(np.asarray(ImageOps.exif_transpose(image).convert("RGB")))
     pixels = prepared.pixels[:, :, ::-1].copy()
-    receipt, texts, boxes = recognize(
-        provider, pixels, clipped_top=prepared.clipped_top, clipped_bottom=prepared.clipped_bottom
+    clipped_top, clipped_bottom = prepared.clipped_top, prepared.clipped_bottom
+    read = recognize_with_evidence(
+        provider, pixels, clipped_top=clipped_top, clipped_bottom=clipped_bottom
     )
     output = Path(sys.argv[2])
-    save_result(output, receipt)
-    if prepared.rotated and (receipt.date is None or receipt.total_jpy is None):
+    save_result(output, read.receipt)
+    if prepared.rotated and (read.receipt.date is None or read.receipt.total_jpy is None):
         reversed_pixels = pixels[::-1, ::-1].copy()
-        candidate, new_texts, new_boxes = recognize(
-            provider,
-            reversed_pixels,
-            clipped_top=prepared.clipped_bottom,
-            clipped_bottom=prepared.clipped_top,
+        candidate = recognize_with_evidence(
+            provider, reversed_pixels, clipped_top=clipped_bottom, clipped_bottom=clipped_top,
         )
-        if candidate.date is not None and candidate.total_jpy is not None:
-            receipt, texts, boxes = candidate, new_texts, new_boxes
-            pixels = reversed_pixels
-            save_result(output, receipt)
-    if retry_seiyu_names(receipt, texts, boxes, pixels, cpu_threads()):
-        save_result(output, receipt)
+        if candidate.receipt.date is not None and candidate.receipt.total_jpy is not None:
+            read, pixels = candidate, reversed_pixels
+            clipped_top, clipped_bottom = clipped_bottom, clipped_top
+            save_result(output, read.receipt)
+    if should_retry(read):
+        cut = cut_right_of_price_guide(pixels, read.anchors)
+        if cut is not None:
+            # If the optional second pass exhausts the original worker timeout,
+            # its already-saved first result remains usable.
+            output.with_suffix(".optional").touch()
+            candidate = recognize_with_evidence(
+                provider, cut, clipped_top=clipped_top, clipped_bottom=clipped_bottom,
+            )
+            if accepted := accept_price_retry(read, candidate):
+                read, pixels = accepted, cut
+                save_result(output, read.receipt)
+    if retry_seiyu_names(read.receipt, read.texts, read.boxes, pixels, cpu_threads()):
+        save_result(output, read.receipt)
 
 
 def recognize(provider, pixels, *, clipped_top=False, clipped_bottom=False):
+    read = recognize_with_evidence(
+        provider, pixels, clipped_top=clipped_top, clipped_bottom=clipped_bottom,
+    )
+    return read.receipt, read.texts, read.boxes
+
+
+def recognize_with_evidence(provider, pixels, *, clipped_top=False, clipped_bottom=False):
     from backend.receipt_price_geometry import locate_price_glyphs
 
     # The detector may use a smaller image. Recognition crops the original pixels.
@@ -98,12 +121,14 @@ def recognize(provider, pixels, *, clipped_top=False, clipped_bottom=False):
     row_slope = corroborated_row_slope(texts, boxes)
     if row_slope is None:
         row_slope = estimate_row_slope(polygons)
-    lines = group_lines(texts, boxes, glyphs, row_slope=row_slope)
-    receipt = parse_lines(lines)
+    rows, glyph_rows, positions = group_rows(texts, boxes, glyphs, row_slope=row_slope)
+    anchors = locate_price_anchors(rows, glyph_rows, normalized_rows(rows))
+    item_rows = []
+    receipt = parse_lines(apply_price_column(rows, glyph_rows), item_rows=item_rows)
     if clipped_top:
         # Without a complete header, the first readable text may be an item.
         receipt.store = None
-    return receipt, texts, boxes
+    return ReceiptRead(receipt, texts, boxes, anchors, tuple(positions[i] for i in item_rows))
 
 
 def save_result(path: Path, receipt: ReceiptData):

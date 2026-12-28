@@ -18,28 +18,52 @@
   margin-bottom: 0.7rem;
 }
 .management-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.9rem 0.7rem;
+}
+.management-row,
+.member-row {
+  padding-inline-start: 1.15rem;
+}
+.management-identity,
+.management-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-  padding: 1.2rem 0.1rem;
-  border-bottom: 1px solid var(--border);
-}
-.management-identity {
-  display: flex;
-  flex: 1 1 10rem;
-  flex-direction: column;
-  gap: 0.3rem;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.management-badges {
-  display: flex;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+.management-title {
+  align-items: center;
 }
-.management-row > button {
-  flex-shrink: 0;
+.management-title .pill {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid transparent;
+}
+.management-title .household-excluded-badge {
+  background: #f0f1ef;
+  color: #53605a;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.management-title .pill.warning {
+  border-color: #e7d3a5;
+}
+.admin-badge {
+  background: var(--green);
+  color: white;
+  font-weight: 600;
+  border-color: var(--green);
+}
+.management-row button {
+  white-space: nowrap;
+  padding: 0.3rem 0.65rem;
+  min-height: 2.15rem;
 }
 .inactive-row {
   color: var(--muted);
@@ -67,9 +91,6 @@
   border-color: var(--green);
 }
 @media (max-width: 600px) {
-  .management-row {
-    gap: 0.7rem;
-  }
   .settings-toolbar,
   .settings-tabs {
     gap: 0.3rem;
@@ -93,32 +114,28 @@
 }
 @media (max-width: 600px) {
   .management-panel .section-heading {
-    flex-direction: column;
-    align-items: flex-start;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
   }
   .management-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem;
+    padding-inline: 0.5rem;
   }
-  .management-identity {
-    grid-column: 1;
-    grid-row: 1;
+  .management-row,
+  .member-row {
+    padding-inline-start: 0.9rem;
   }
-  .management-row > button {
-    grid-column: 2;
-    grid-row: 1;
-    margin-left: 0;
-  }
-  .management-badges {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .management-row button {
+    min-height: 2.3rem;
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
   }
 }
 
 .management-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.35rem;
   flex-shrink: 0;
 }
 .password-panel {
@@ -137,11 +154,6 @@
   white-space: nowrap;
 }
 @media (max-width: 600px) {
-  .management-actions {
-    grid-column: 2;
-    grid-row: 1;
-    flex-direction: column;
-  }
   .app-header .account {
     gap: 0.35rem;
   }

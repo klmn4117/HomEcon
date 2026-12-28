@@ -26,7 +26,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [showInactive, setShowInactive] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   useSettingsGuard(dirty, busy, onDirtyChange, onBusyChange);
   useEffect(() => {
     const controller = new AbortController();
@@ -147,7 +147,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
             checked={showInactive}
             onChange={(e) => setShowInactive(e.target.checked)}
           />
-          無効なカテゴリも表示
+          無効なカテゴリを表示
         </label>
         {!rows && !error && (
           <p className="loading" role="status">
@@ -157,7 +157,7 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
         {rows && !rows.filter((row) => showInactive || row.is_active).length && (
           <p className="muted">表示するカテゴリはありません。</p>
         )}
-        <div className="management-list">
+        <div className="management-list lined-list">
           {rows
             ?.filter((row) => showInactive || row.is_active)
             .map((row) => (
@@ -166,14 +166,13 @@ export default function CategoriesSettings({ onDirtyChange, onBusyChange }) {
                 key={row.id}
               >
                 <div className="management-identity">
-                  <strong>{row.name}</strong>
-                  <span className="small muted">表示順 {row.sort_order}</span>
-                </div>
-                <div className="management-badges">
-                  <span className={`pill ${row.is_active ? 'success' : ''}`}>
-                    {row.is_active ? '有効' : '無効'}
-                  </span>
-                  {row.include_in_settlement === false && <span className="pill">家計対象外</span>}
+                  <div className="management-title">
+                    <strong>{row.name}</strong>
+                    {!row.is_active && <span className="pill warning">無効</span>}
+                    {row.include_in_settlement === false && (
+                      <span className="pill household-excluded-badge">家計対象外</span>
+                    )}
+                  </div>
                 </div>
                 <button
                   disabled={busy}

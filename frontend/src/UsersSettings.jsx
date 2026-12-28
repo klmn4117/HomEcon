@@ -29,7 +29,7 @@ export default function UsersSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [showInactive, setShowInactive] = useState(true);
+  const [showInactive, setShowInactive] = useState(false);
   useSettingsGuard(dirty, busy, onDirtyChange, onBusyChange);
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +75,7 @@ export default function UsersSettings({
     setError('');
     setNotice('');
     const creating = editor === 'create';
-    if (!form.display_name.trim()) {
+    if (!creating && !form.display_name.trim()) {
       setError('表示名を入力してください。');
       return;
     }
@@ -111,7 +111,7 @@ export default function UsersSettings({
       const body = creating
         ? {
             username: form.username.trim(),
-            display_name: form.display_name.trim(),
+            display_name: form.username.trim(),
             password: form.password,
             is_admin: form.is_admin,
           }
@@ -171,14 +171,14 @@ export default function UsersSettings({
             checked={showInactive}
             onChange={(e) => setShowInactive(e.target.checked)}
           />
-          利用停止中も表示
+          停止中の利用者を表示
         </label>
         {!users && !error && (
           <p className="loading" role="status">
             ユーザーを読み込んでいます…
           </p>
         )}
-        <div className="management-list">
+        <div className="management-list lined-list">
           {users
             ?.filter((row) => showInactive || row.is_active)
             .map((row) => (
@@ -187,20 +187,16 @@ export default function UsersSettings({
                 key={row.id}
               >
                 <div className="management-identity">
-                  <strong>
-                    {row.display_name}
-                    {row.id === user.id && <span className="small muted">（自分）</span>}
-                  </strong>
-                  <span className="small muted">{row.username}</span>
-                </div>
-                <div className="management-badges">
-                  <span className="pill">{row.is_admin ? '管理者' : '一般ユーザー'}</span>
-                  <span className={`pill ${row.is_active ? 'success' : ''}`}>
-                    {row.is_active ? '利用中' : '利用停止中'}
-                  </span>
+                  <div className="management-title">
+                    <strong>
+                      {row.display_name}
+                      {row.id === user.id && <span className="small muted">（自分）</span>}
+                    </strong>
+                    {row.is_admin && <span className="pill admin-badge">管理者</span>}
+                    {!row.is_active && <span className="pill warning">利用停止中</span>}
+                  </div>
                 </div>
                 <div className="management-actions">
-                  {' '}
                   <button
                     disabled={busy}
                     aria-label={`${row.display_name}のユーザー設定を編集`}
@@ -269,17 +265,19 @@ export default function UsersSettings({
                   required
                 />
               </label>
-              <label>
-                表示名
-                <input
-                  aria-label="ユーザーの表示名"
-                  autoComplete="off"
-                  maxLength={100}
-                  value={form.display_name}
-                  onChange={(e) => change('display_name', e.target.value)}
-                  required
-                />
-              </label>
+              {!creating && editor.display_name !== editor.username && (
+                <label>
+                  表示名（既存アカウント）
+                  <input
+                    aria-label="ユーザーの表示名"
+                    autoComplete="off"
+                    maxLength={100}
+                    value={form.display_name}
+                    onChange={(e) => change('display_name', e.target.value)}
+                    required
+                  />
+                </label>
+              )}
               {creating && (
                 <>
                   <label>

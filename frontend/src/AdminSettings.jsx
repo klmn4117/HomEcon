@@ -125,15 +125,16 @@ export default function AdminSettings({
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
-            width="20"
-            height="20"
+            width="26"
+            height="26"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />
+            <path d="M18.2 15.3A7 7 0 1 1 16.95 7.05L19 10" />
+            <path d="M19 5v5h-5" />
           </svg>
         </button>
       </div>

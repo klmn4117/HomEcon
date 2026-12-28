@@ -97,10 +97,7 @@ export default function WalletSettings({
     const selected = Object.entries(members).filter(([, value]) => value.selected);
     if (
       !selected.length ||
-      selected.some(
-        ([, row]) =>
-          !/^\d+$/.test(row.weight) || Number(row.weight) > 1000000,
-      )
+      selected.some(([, row]) => !/^\d+$/.test(row.weight) || Number(row.weight) > 1000000)
     ) {
       setError('参加者を1人以上選び、負担割合に0〜1,000,000の整数を入力してください。');
       return;
@@ -180,12 +177,12 @@ export default function WalletSettings({
                 <fieldset disabled={busy || locked || !user.is_admin}>
                   {user.is_admin && !locked && (
                     <p className="small muted" id="wallet-weight-hint">
-                      <Prose>
-                        均等割りは全員に「1」。負担なしは「0」にすると、立替分だけ受け取れます。
-                      </Prose>
+                      <Prose>均等割は全員に「1」。負担なしは「0」。</Prose>
                     </p>
                   )}
-                  <div className="member-list">
+                  <div
+                    className={`member-list lined-list${user.is_admin ? ' with-bottom-rule' : ''}`}
+                  >
                     {users
                       .filter((person) => person.is_active || members[person.id]?.selected)
                       .map((person) => {
@@ -216,8 +213,8 @@ export default function WalletSettings({
                               {person.display_name}
                               {!person.is_active && '（無効）'}
                             </label>
-                            <label>
-                              負担割合
+                            <label className="member-weight">
+                              <span>負担割合</span>
                               <input
                                 aria-label={`${person.display_name}の負担割合`}
                                 aria-describedby={

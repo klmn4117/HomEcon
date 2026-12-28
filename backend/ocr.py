@@ -69,8 +69,13 @@ class PaddleProvider:
                     stderr=subprocess.DEVNULL,
                     creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                 )
+            except subprocess.TimeoutExpired:
+                # A bounded, optional price retry must not discard a completed first pass.
+                # The marker is written only after ordinary recognition has finished.
+                if not output_path.with_suffix(".optional").is_file() or not output_path.is_file():
+                    raise
             except subprocess.CalledProcessError:
-                # Keep the first pass if the optional name retry exits with an error.
+                # Keep the first pass if an optional retry exits with an error.
                 if not output_path.is_file():
                     raise
             return ReceiptData.model_validate_json(output_path.read_text(encoding="utf-8"))
@@ -121,7 +126,7 @@ class VisualRow:
         return median(self.heights)
 
 
-def group_lines(texts, boxes, price_glyphs=None, *, row_slope: float = 0.0) -> list[str]:
+def group_rows(texts, boxes, price_glyphs=None, *, row_slope: float = 0.0):
     """Join OCR tokens by their centers on the same deskewed baseline."""
     raw = (
         ((value, box, None) for value, box in zip(texts, boxes, strict=True))
@@ -151,10 +156,16 @@ def group_lines(texts, boxes, price_glyphs=None, *, row_slope: float = 0.0) -> l
         else:
             rows.append(VisualRow([center], [height], [token]))
     ordered = [sorted(row.tokens, key=lambda token: token[:3]) for row in rows]
-    return apply_price_column(
+    return (
         [[token[:3] for token in row] for row in ordered],
         [[token[3] for token in row] for row in ordered],
+        [(row.center, row.height) for row in rows],
     )
+
+
+def group_lines(texts, boxes, price_glyphs=None, *, row_slope: float = 0.0) -> list[str]:
+    rows, glyphs, _ = group_rows(texts, boxes, price_glyphs, row_slope=row_slope)
+    return apply_price_column(rows, glyphs)
 
 
 DINING_ITEM_NAME = "外食"
@@ -402,16 +413,31 @@ def price_digit_right(value: str, left: float, right: float, glyphs: PriceGlyphs
     return right
 
 
-def apply_price_column(rows, glyph_rows=None) -> list[str]:
-    """Use the receipt's total to locate its price column without cropping other text."""
-    lines = [" ".join(text for _, _, text in row) for row in rows]
-    normalized = [
-        unicodedata.normalize("NFKC", line).translate(str.maketrans("值", "値")) for line in lines
-    ]
+@dataclass(frozen=True)
+class PriceAnchors:
+    total: int
+    total_row: int
+    subtotal_row: int
+    subtotal: tuple[int, bool] | None
+    count: int | None
+    total_right: float
+    tolerance: float
+    column: PriceColumn | None
+    total_certain: bool
+
+    @property
+    def reliable(self) -> bool:
+        return bool(
+            self.total_certain and self.column is not None and self.subtotal is not None
+            and self.subtotal[1] and 0 < (self.count or 0) <= 300
+            and 0 <= self.subtotal[0] <= self.total
+        )
+
+
+def locate_price_anchors(rows, glyph_rows, normalized) -> PriceAnchors | None:
     total = recognized_total(normalized)
     if total is None:
-        return lines
-
+        return None
     for total_row, line in enumerate(normalized):
         candidate = line_amount(TOTAL_LINE, line)
         if candidate is not None and candidate[0] == total and len(rows[total_row]) >= 2:
@@ -419,10 +445,7 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
             if YEN_VALUE.fullmatch(unicodedata.normalize("NFKC", token)):
                 break
     else:
-        return lines
-
-    # The total is often set in a larger font. Allow modest offsets, while rejecting
-    # a central amount such as the old price printed beside a markdown.
+        return None
     total_glyphs = glyph_rows[total_row][-1] if glyph_rows is not None else None
     total_right = price_digit_right(token, left, right, total_glyphs)
     tolerance = 1.5 * (right - left) / max(len(token.strip()), 1)
@@ -440,6 +463,28 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
         if subtotal is not None and subtotal_label is not None:
             count = int(subtotal_label["count"])
             column = price_column(total_glyphs, total_right, glyph_rows[subtotal_row][-1])
+    return PriceAnchors(
+        total, total_row, subtotal_row, subtotal, count, total_right, tolerance, column, candidate[1]
+    )
+
+
+def normalized_rows(rows) -> list[str]:
+    return [
+        unicodedata.normalize("NFKC", " ".join(text for _, _, text in row))
+        .translate(str.maketrans("值", "値")) for row in rows
+    ]
+
+
+def apply_price_column(rows, glyph_rows=None) -> list[str]:
+    """Use the receipt's total to locate its price column without cropping other text."""
+    lines = [" ".join(text for _, _, text in row) for row in rows]
+    normalized = normalized_rows(rows)
+    anchors = locate_price_anchors(rows, glyph_rows, normalized)
+    if anchors is None:
+        return lines
+    subtotal_row = anchors.subtotal_row
+    subtotal, count, column = anchors.subtotal, anchors.count, anchors.column
+    total_right, tolerance = anchors.total_right, anchors.tolerance
 
     items = []
     merged_labels = {}
@@ -514,10 +559,9 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
     # On this store's coded price layout, the recurring leading two-digit field
     # is a department number. Leave numeric product names on other layouts alone.
     seiyu_layout = any(line.strip().casefold() in {"seiyu", "西友"} for line in normalized[:6])
-    labels = [unicodedata.normalize("NFKC", item.label).strip() for item in items]
-    has_department_column = seiyu_layout and sum(
-        SEIYU_DEPARTMENT_PREFIX.match(label) is not None for label in labels
-    ) >= max(3, len(labels) * 0.75)
+    has_department_column = seiyu_layout and has_seiyu_department_column(
+        [item.label for item in items]
+    )
     for item in items:
         if item.row in merged_labels:
             lines[merged_labels[item.row]] = ""
@@ -528,14 +572,21 @@ def apply_price_column(rows, glyph_rows=None) -> list[str]:
     return lines
 
 
-def parse_lines(lines: list[str]) -> ReceiptData:
+def has_seiyu_department_column(labels: list[str]) -> bool:
+    return sum(
+        SEIYU_DEPARTMENT_PREFIX.match(unicodedata.normalize("NFKC", label).strip()) is not None
+        for label in labels
+    ) >= max(3, len(labels) * 0.75)
+
+
+def parse_lines(lines: list[str], *, item_rows: list[int] | None = None) -> ReceiptData:
     """Conservative draft parser. Never invent adjustments to reconcile totals."""
     # Common glyph variants in Japanese model output (not a money correction).
     variants = str.maketrans("內稅值", "内税値")
+    source_rows = [index for index, line in enumerate(lines) if line.strip()]
     normalized = [
-        unicodedata.normalize("NFKC", line).translate(variants).strip()
-        for line in lines
-        if line.strip()
+        unicodedata.normalize("NFKC", lines[index]).translate(variants).strip()
+        for index in source_rows
     ]
     result = ReceiptData(total_jpy=recognized_total(normalized))
     header_end = next(
@@ -554,7 +605,7 @@ def parse_lines(lines: list[str]) -> ReceiptData:
     amount_pattern = re.compile(r"^(.*?)\s+[¥￥]?\s*(-?[\d,]+)\s*円?\s*[*※]?$")
     seen_total = False
     seen_subtotal = False
-    for line in normalized:
+    for source_row, line in zip(source_rows, normalized, strict=True):
         found_date = DATE_PATTERN.search(line)
         if found_date:
             try:
@@ -603,6 +654,8 @@ def parse_lines(lines: list[str]) -> ReceiptData:
                 continue
             if name.strip() and (amount >= 0 or kind == "adjustment"):
                 result.items.append(ItemInput(name=name.strip(), amount_jpy=amount, kind=kind))
+                if item_rows is not None:
+                    item_rows.append(source_row)
         elif result.store is None and not re.search(r"\d", line):
             result.store = line[:200]
     if result.store in {None, "激安の殿堂"}:

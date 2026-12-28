@@ -41,16 +41,28 @@
   justify-content: flex-end;
   margin: 1rem 0;
 }
+#wallet-weight-hint {
+  margin-bottom: 0.9rem;
+}
 .member-list {
   margin-bottom: 1rem;
 }
 .member-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 180px) minmax(0, 70px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 210px) minmax(0, 70px);
   align-items: center;
-  gap: 1rem;
-  border-bottom: 1px solid var(--border);
-  padding: 1rem 0;
+  gap: 0.65rem;
+  padding: 0.8rem 0.7rem;
+}
+.member-weight {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+.member-weight input {
+  padding: 0.45rem 0.6rem;
+  min-height: 2.5rem;
 }
 .check-label {
   display: flex;
@@ -76,9 +88,7 @@
 }
 .payment-plan {
   list-style: none;
-  background: #eef5f0;
-  border-radius: 10px;
-  padding: 0.5rem 1rem;
+  padding: 0;
   margin: 1rem 0;
 }
 .payment-plan li {
@@ -87,10 +97,7 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem;
-  padding: 0.65rem 0;
-}
-.payment-plan li + li {
-  border-top: 1px solid var(--border);
+  padding: 0.9rem 1.15rem;
 }
 .payment-plan span {
   overflow-wrap: anywhere;
@@ -107,11 +114,16 @@
     font-size: 0.9rem;
   }
   .member-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 100px);
-    gap: 0.7rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 80px) minmax(0, 50px);
+    gap: 0.45rem;
+    padding-inline: 0.5rem;
   }
-  .member-row > span {
-    grid-column: 2;
+  .member-weight {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+  .member-weight input {
+    min-height: 2.75rem;
   }
   .wallet-form input {
     font-size: 0.9rem;

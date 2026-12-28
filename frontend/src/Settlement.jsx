@@ -82,11 +82,11 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
       {view && (
         <>
           {view.payment_plan.length > 0 ? (
-            <ul className="payment-plan" aria-label="精算の支払い先と金額">
+            <ul className="payment-plan lined-list" aria-label="精算の支払い先と金額">
               {view.payment_plan.map(({ from_user_id, to_user_id, amount_jpy }) => (
                 <li key={`${from_user_id}-${to_user_id}`}>
                   <span>
-                    {names.get(from_user_id)} から {names.get(to_user_id)} へ
+                    {names.get(from_user_id)} から {names.get(to_user_id)}
                   </span>
                   <strong>{yen(amount_jpy)}</strong>
                 </li>
@@ -108,7 +108,9 @@ export default function MonthlySettlement({ month, user, onBusyChange }) {
             <p className="small muted">
               <Prose>
                 {view.confirmation_blockers
-                  .map((reason) => reason.replace(/^(この月に確認待ちのレシートが\d+件あります)$/, '$1。'))
+                  .map((reason) =>
+                    reason.replace(/^(この月に確認待ちのレシートが\d+件あります)$/, '$1。'),
+                  )
                   .join(' / ')}
               </Prose>
             </p>

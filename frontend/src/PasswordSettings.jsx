@@ -28,7 +28,7 @@ export default function PasswordSettings({
     if (
       target &&
       !window.confirm(
-        `${target.display_name}（${target.username}）のパスワードを再設定します。このユーザーの既存ログインはすべて無効になります。`,
+        `${target.display_name}${target.display_name !== target.username ? `（${target.username}）` : ''}のパスワードを再設定します。このユーザーの既存ログインはすべて無効になります。`,
       )
     )
       return;
@@ -55,9 +55,9 @@ export default function PasswordSettings({
       <h2 className="form-scroll-target" ref={headingRef} tabIndex={-1}>
         {target ? `${target.display_name}のパスワード再設定` : 'パスワードの変更'}
       </h2>
-      {target && (
+      {target && (target.display_name !== target.username || !target.is_active) && (
         <p className="muted small">
-          {target.username}
+          {target.display_name !== target.username && target.username}
           {!target.is_active && '（利用停止中）'}
         </p>
       )}
