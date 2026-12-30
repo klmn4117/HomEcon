@@ -178,7 +178,7 @@ def create_app(
             finally:
                 app.state.engine.dispose()
 
-    app = FastAPI(title="うち勘定", version="1.4.0", lifespan=lifespan)
+    app = FastAPI(title="うち勘定", version="1.4.1", lifespan=lifespan)
 
     @app.exception_handler(500)
     async def internal_error(request: Request, _error: Exception):

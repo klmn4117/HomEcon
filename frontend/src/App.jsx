@@ -14,11 +14,14 @@ import './settlement.css';
 
 function Mark() {
   return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <path d="M5 6h14v14H5zM8 3v6m8-6v6M8 13h3m2 0h3m-8 4h3" />
-      </svg>
-    </span>
+    <img
+      className="brand-mark"
+      src={`${import.meta.env.BASE_URL}icon-192.png`}
+      alt=""
+      aria-hidden="true"
+      width="36"
+      height="36"
+    />
   );
 }
 function ErrorBox({ children }) {

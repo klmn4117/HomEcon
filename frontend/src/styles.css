@@ -186,17 +186,9 @@ h2 {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--green);
-  display: grid;
-  place-items: center;
-}
-.brand-mark svg {
-  width: 24px;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 .app-header,
 .app-navigation {
