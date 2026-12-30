@@ -20,6 +20,7 @@ export async function api(path, { method = 'GET', body, signal, blob = false } =
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
   const response = await fetch(path, {
     method,
+    cache: 'no-store',
     headers,
     signal,
     body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,

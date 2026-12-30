@@ -8,7 +8,7 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, computed_field, field_validator
 from sqlalchemy import func, select
@@ -21,6 +21,7 @@ from backend.models import Category, User
 from backend.security import DUMMY_HASH, decode_token, issue_token, passwords
 from backend.storage_lock import storage_lock
 from backend.user_sessions import session_version
+from backend.web import NoStoreMiddleware, is_ui_path, mount_ui
 
 
 def session_dependency(request: Request):
@@ -177,7 +178,13 @@ def create_app(
             finally:
                 app.state.engine.dispose()
 
-    app = FastAPI(title="うち勘定", version="1.3.2", lifespan=lifespan)
+    app = FastAPI(title="うち勘定", version="1.4.0", lifespan=lifespan)
+
+    @app.exception_handler(500)
+    async def internal_error(request: Request, _error: Exception):
+        # Starlette generates this response outside user middleware.
+        headers = None if is_ui_path(request.scope["path"]) else {"Cache-Control": "no-store"}
+        return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
@@ -197,6 +204,7 @@ def create_app(
     ).resolve()
     app.state.ocr_provider = ocr_provider or PaddleProvider()
     app.add_middleware(UploadLimitMiddleware)
+    app.add_middleware(NoStoreMiddleware)
     app.include_router(router)
     app.include_router(report_router)
     app.include_router(wallet_router)
@@ -295,8 +303,6 @@ def create_app(
         commit(db)
         db.refresh(category)
         return category
-
-    from backend.web import mount_ui
 
     mount_ui(app)
     return app
