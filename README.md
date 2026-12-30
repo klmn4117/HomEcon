@@ -21,7 +21,7 @@
 
 ### 1. 配布ZIPを展開
 
-[配布ページ](https://apps.gmizo.net/#homecon)から最新版の `HomEcon.zip` をダウンロードし、すべて展開してください。展開された `HomEcon-*` フォルダ（`README.md`、`.env.example`、`run-local.ps1` がある場所）を、以降のコマンドの実行場所にします。
+[配布ページ](https://apps.gmizo.net/#homecon)から最新版のソースZIP（`HomEcon-<バージョン>.zip`）をダウンロードし、すべて展開してください。直接ダウンロードできない場合は、最新版の[リリースページ](https://github.com/klmn4117/HomEcon/releases/latest)にある Assets の「Source code (zip)」を選択してください。展開された `HomEcon-*` フォルダ（`README.md`、`.env.example`、`run-local.ps1` がある場所）を、以降のコマンドの実行場所にします。
 
 Gitを使う場合は、ZIPの代わりに `git clone https://github.com/klmn4117/HomEcon.git` を実行し、`cd HomEcon` で移動しても構いません。ZIPの場合、Gitのインストールは不要です。
 
