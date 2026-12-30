@@ -17,32 +17,57 @@
 
 ## セットアップ
 
-サーバーPCは Windows x64 または macOS（Apple Silicon）。Git、`uv`、Node.js 24 LTS、pnpm 11 が必要です。初回は依存関係とOCRモデルをダウンロードします。
+サーバーPCは Windows x64 または macOS（Apple Silicon）。初回はインターネット接続が必要です。
 
-```sh
-git clone https://github.com/klmn4117/HomEcon.git
-cd HomEcon
-```
+### 1. 配布ZIPを展開
 
-### Windows（PowerShell）
+[配布ページ](https://apps.gmizo.net/#homecon)から最新版の `HomEcon.zip` をダウンロードし、すべて展開してください。展開された `HomEcon-*` フォルダ（`README.md`、`.env.example`、`run-local.ps1` がある場所）を、以降のコマンドの実行場所にします。
+
+Gitを使う場合は、ZIPの代わりに `git clone https://github.com/klmn4117/HomEcon.git` を実行し、`cd HomEcon` で移動しても構いません。ZIPの場合、Gitのインストールは不要です。
+
+### 2. 必要なツールを準備
+
+サーバーPCに次のツールをインストールしてください。すでに入っている場合は省略できます。
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)：Python環境と依存関係を管理します。Python 3.12はuvで用意するため、別途インストールする必要はありません。
+- [Node.js 24](https://nodejs.org/en/download/archive/v24)：Windows x64またはmacOS Apple Silicon（ARM64）用のインストーラーを使用してください。
+- [pnpm 11](https://pnpm.io/11.x/installation)：Node.jsのインストール後、端末で `npm install -g pnpm@11` を実行します（Windowsでは `npm.cmd install -g pnpm@11` でも可）。権限エラーが出る場合は、pnpmの公式手順で案内されているユーザー用の導入方法を使用してください。
+
+インストール後は端末を開き直し、`uv --version`、`node --version`、`pnpm --version` で確認してください。
+
+### 3. 初期設定と管理者登録
+
+#### Windows（PowerShell）
+
+展開先をPowerShellで開き、次の順に実行してください（初回のみ）。スクリプトの実行が制限されている場合は、公式配布ZIPから展開したものと確認したうえで `Unblock-File -LiteralPath .\run-local.ps1` を実行し、必要に応じて現在のPowerShellセッションだけ `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` を設定してください。端末全体の実行ポリシーを変更する必要はありません。組織が管理するPCでは管理者の方針に従ってください。
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\run-local.ps1 -Action Prepare
 .\run-local.ps1 -Action CreateAdmin
 .\run-local.ps1
 ```
 
-### macOS
+#### macOS（ターミナル）
+
+展開先をターミナルで開き、次の順に実行してください（初回のみ）。
 
 ```sh
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 uv sync --python 3.12 --managed-python --extra ocr --frozen
 uv run --no-sync --extra ocr --env-file .env python -m backend.local_run prepare
 uv run --no-sync --extra ocr --env-file .env python -m backend.local_run create-admin --username admin --display-name 管理者
 uv run --no-sync --extra ocr --env-file .env python -m backend.local_run serve
 ```
 
-[家計簿を開く](http://127.0.0.1:8000/)から `admin` でログインします。初回に設定するパスワードは12文字以上です。2回目からは各OSの最後のコマンドだけで起動します。停止は Ctrl+C。
+管理者登録のコマンドでは、12文字以上のパスワードを2回入力します（入力中の文字は表示されません）。登録時はアプリを停止した状態にしてください。既定のユーザー名は `admin` です。すでに管理者を登録済みの場合、管理者登録は不要です。
 
-スマホなど別端末から使う場合は [LAN・HTTPS設定](deploy/README.md) を参照してください。更新・移行の前には [データのバックアップ](deploy/README.md#バックアップと更新) を取ってください。
+初回の準備では依存関係をダウンロードし、Web画面とDBを用意します。初回のレシート読取時にはOCRモデルのダウンロードに時間がかかる場合があります。
+
+### 4. ログイン
+
+サーバーPCのブラウザで [家計簿を開く](http://127.0.0.1:8000/) から `admin` と設定したパスワードでログインします（ポート等を変更した場合は起動時に表示されるURLを使用）。一般ユーザーの追加、カテゴリ、財布モード、負担割合はログイン後に設定できます。
+
+2回目からは上記の各OSの最後の起動コマンドだけで起動します。停止は Ctrl+C。
+
+スマホなど別端末から使う場合は [LAN・HTTPS設定](deploy/README.md) を参照してください。更新・移行の前には [データのバックアップ](deploy/README.md#バックアップと更新) を取ってください。既存環境では `.env` およびデータを上書きせず、更新手順に従ってください。
